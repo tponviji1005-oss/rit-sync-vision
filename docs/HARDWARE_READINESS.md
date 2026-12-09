@@ -43,7 +43,7 @@ For each candidate device, using the same recorded clips:
 
 ## 4. Presentation attack (PAD) test plan
 
-Following the ISO/IEC 30107-3 approach, report results per attack type and never as a blanket claim. The current software has **no PAD**. It will match a sufficiently good printed photo or screen replay of an enrolled student.
+Following the ISO/IEC 30107-3 approach, report results per attack type and never as a blanket claim. The harness is ready: `python scripts/pad_evaluation.py --data <consented set>` (layout in `ai_engine/evaluation/pad.py`) reports APCER per attack type and BPCER for bona fide presentations. The current software has **no PAD**. It will match a sufficiently good printed photo or screen replay of an enrolled student.
 
 | Attack | Procedure | Expected today | Metric |
 |---|---|---|---|
@@ -64,6 +64,6 @@ Mitigations to evaluate in Phase 2:
 ## 5. Security limitations (current)
 
 - A signed permit proves authorization, not genuine live capture or physical presence.
-- The development template key is public. Production must set `TEMPLATE_ENCRYPTION_KEY` (enforced when `RIT_ENV` is not development) and should use a hardware key store (TPM) in Phase 2.
+- The development template key is public. Production must set `TEMPLATE_ENCRYPTION_KEY` (the backend refuses to start without it when `APP_ENV=production`) and should use a hardware key store (TPM) in Phase 2.
 - Clock checks on the AI side only catch an obviously wrong clock. Rollback protection with counters and permit expiry belongs to the backend and device design.
 - Embeddings are biometric data, even though raw frames are never stored. Protect and revoke them like templates.

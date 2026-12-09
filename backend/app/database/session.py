@@ -39,12 +39,8 @@ try:
 
     _tables_ready = False
 
-    def init_db() -> None:
-        """Create all tables (idempotent). Imports every model so Base knows them."""
-        global _tables_ready
-        if _tables_ready:
-            return
-        from backend.app.database.base import Base
+    def import_all_models() -> None:
+        """Import every model module so Base.metadata knows all tables (also used by Alembic)."""
         import backend.app.modules.users.models  # noqa: F401
         import backend.app.modules.students.models  # noqa: F401
         import backend.app.modules.classrooms.models  # noqa: F401
@@ -56,7 +52,25 @@ try:
         import backend.app.modules.face_registration.models  # noqa: F401
         import backend.app.modules.edge_sync.models  # noqa: F401
 
-        Base.metadata.create_all(bind=engine)
+    def init_db() -> None:
+        """
+        Development and tests: create missing tables on first use.
+        Production (APP_ENV=production): the schema is owned by Alembic; refuse to run on a
+        database that has not been migrated (`alembic upgrade head`).
+        """
+        global _tables_ready
+        if _tables_ready:
+            return
+        from backend.app.database.base import Base
+
+        import_all_models()
+        if settings.APP_ENV.lower() == "production":
+            from sqlalchemy import inspect
+
+            if "alembic_version" not in inspect(engine).get_table_names():
+                raise RuntimeError("Database is not migrated: run `alembic upgrade head` before starting")
+        else:
+            Base.metadata.create_all(bind=engine)
         _tables_ready = True
 
     def get_db() -> Generator[Session, None, None]:

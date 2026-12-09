@@ -11,6 +11,29 @@ from pydantic import model_validator
 ROOT_DIR = Path(__file__).resolve().parent.parent.parent.parent
 ENV_FILE = ROOT_DIR / ".env"
 
+DEFAULT_SECRET_KEY = "change-this-secret-key-in-production"
+
+
+def production_problems(cfg) -> list:
+    """Every reason this configuration is unsafe for APP_ENV=production (empty list = fine)."""
+    if str(cfg.APP_ENV).lower() != "production":
+        return []
+    problems = []
+    if cfg.SECRET_KEY == DEFAULT_SECRET_KEY:
+        problems.append("Insecure SECRET_KEY: Default secret key cannot be used in production environment")
+    elif len(cfg.SECRET_KEY) < 32:
+        problems.append("SECRET_KEY must be at least 32 characters")
+    if cfg.DEBUG:
+        problems.append("DEBUG must be False")
+    if cfg.CORS_ORIGINS.strip() in ("", "*"):
+        problems.append("CORS_ORIGINS must list the web app origin(s), not '*'")
+    if len(cfg.TEMPLATE_ENCRYPTION_KEY) < 32:
+        problems.append("TEMPLATE_ENCRYPTION_KEY must be set (32+ characters) to protect face templates")
+    if not cfg.DATABASE_URL:
+        problems.append("DATABASE_URL must be set")
+    return problems
+
+
 try:
     from pydantic_settings import BaseSettings, SettingsConfigDict
 
@@ -44,6 +67,13 @@ try:
         # Capture light: log | none | gpio:<pin> | sysfs:<path>
         CAPTURE_INDICATOR: str = "log"
 
+        # Security
+        ACCESS_TOKEN_EXPIRE_MINUTES: int = 480  # one school day
+        CORS_ORIGINS: str = "*"  # comma-separated origins; "*" is refused in production
+        TEMPLATE_ENCRYPTION_KEY: str = ""  # face template AES key material; required in production
+        LOGIN_MAX_FAILURES: int = 5
+        LOGIN_LOCKOUT_MINUTES: int = 15
+
         # Deployment role: standalone (laptop, everything local) | edge (classroom device that
         # captures and syncs to a central server) | server (central API, no cameras)
         RUN_MODE: str = "standalone"
@@ -68,14 +98,10 @@ try:
 
         @model_validator(mode="after")
         def validate_production_secret(self):
-            # SEC-03: Block startup in production if secret key is the insecure default
-            if (
-                self.APP_ENV.lower() == "production"
-                and self.SECRET_KEY == "change-this-secret-key-in-production"
-            ):
-                raise ValueError(
-                    "Insecure SECRET_KEY: Default secret key cannot be used in production environment."
-                )
+            # SEC-03: refuse to start in production with any unsafe setting
+            problems = production_problems(self)
+            if problems:
+                raise ValueError("Unsafe production configuration: " + "; ".join(problems))
             return self
 
 except ImportError:
@@ -111,6 +137,13 @@ except ImportError:
         # Capture light: log | none | gpio:<pin> | sysfs:<path>
         CAPTURE_INDICATOR: str = "log"
 
+        # Security
+        ACCESS_TOKEN_EXPIRE_MINUTES: int = 480  # one school day
+        CORS_ORIGINS: str = "*"  # comma-separated origins; "*" is refused in production
+        TEMPLATE_ENCRYPTION_KEY: str = ""  # face template AES key material; required in production
+        LOGIN_MAX_FAILURES: int = 5
+        LOGIN_LOCKOUT_MINUTES: int = 15
+
         # Deployment role: standalone (laptop, everything local) | edge (classroom device that
         # captures and syncs to a central server) | server (central API, no cameras)
         RUN_MODE: str = "standalone"
@@ -129,14 +162,10 @@ except ImportError:
 
         @model_validator(mode="after")
         def validate_production_secret(self):
-            # SEC-03: Block startup in production if secret key is the insecure default
-            if (
-                self.APP_ENV.lower() == "production"
-                and self.SECRET_KEY == "change-this-secret-key-in-production"
-            ):
-                raise ValueError(
-                    "Insecure SECRET_KEY: Default secret key cannot be used in production environment."
-                )
+            # SEC-03: refuse to start in production with any unsafe setting
+            problems = production_problems(self)
+            if problems:
+                raise ValueError("Unsafe production configuration: " + "; ".join(problems))
             return self
 
         def __init__(self, **kwargs):

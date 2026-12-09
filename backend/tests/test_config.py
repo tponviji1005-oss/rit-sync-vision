@@ -51,6 +51,9 @@ def test_sec_03_production_secret_key_validation():
     prod_custom = Settings(
         APP_ENV="production",
         SECRET_KEY="a-very-strong-production-cryptographic-secret-key-12345",
+        DEBUG=False,
+        CORS_ORIGINS="https://attendance.example.edu",
+        TEMPLATE_ENCRYPTION_KEY="another-long-random-template-key-0123456789",
     )
     assert prod_custom.APP_ENV == "production"
     assert prod_custom.SECRET_KEY == "a-very-strong-production-cryptographic-secret-key-12345"

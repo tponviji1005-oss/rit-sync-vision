@@ -265,7 +265,7 @@ class AttendanceRepository:
                 db.rollback()
                 raise HTTPException(
                     status_code=status.HTTP_500_INTERNAL_SERVER_ERROR,
-                    detail=f"Failed to update attendance record: {str(e)}",
+                    detail="Failed to update attendance record",
                 )
 
         _ensure_sqlite_table(db.connection)

@@ -13,7 +13,6 @@ from typing import Any, Dict, Optional
 from backend.app.core.config import settings
 
 ALGORITHM = "HS256"
-DEFAULT_ACCESS_TOKEN_EXPIRE_MINUTES = 60 * 24  # 24 hours
 
 
 # ---------------------------------------------------------------------------
@@ -104,7 +103,7 @@ try:
         if expires_delta:
             expire = datetime.now(timezone.utc) + expires_delta
         else:
-            expire = datetime.now(timezone.utc) + timedelta(minutes=DEFAULT_ACCESS_TOKEN_EXPIRE_MINUTES)
+            expire = datetime.now(timezone.utc) + timedelta(minutes=settings.ACCESS_TOKEN_EXPIRE_MINUTES)
         to_encode.update({"exp": expire})
         return jwt.encode(to_encode, settings.SECRET_KEY, algorithm=ALGORITHM)
 
@@ -137,7 +136,7 @@ except ImportError:
         if expires_delta:
             exp_timestamp = int((datetime.now(timezone.utc) + expires_delta).timestamp())
         else:
-            exp_timestamp = int((datetime.now(timezone.utc) + timedelta(minutes=DEFAULT_ACCESS_TOKEN_EXPIRE_MINUTES)).timestamp())
+            exp_timestamp = int((datetime.now(timezone.utc) + timedelta(minutes=settings.ACCESS_TOKEN_EXPIRE_MINUTES)).timestamp())
         to_encode["exp"] = exp_timestamp
 
         header = {"alg": ALGORITHM, "typ": "JWT"}

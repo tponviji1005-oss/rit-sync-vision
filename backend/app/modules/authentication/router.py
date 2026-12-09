@@ -2,7 +2,9 @@
 RIT Sync Vision - Authentication API Router
 """
 
-from fastapi import APIRouter, Depends, HTTPException, status
+from fastapi import APIRouter, Depends, HTTPException, Request, status
+
+from backend.app.core.rate_limit import login_throttle
 from backend.app.database.session import get_db
 from backend.app.modules.authentication.dependencies import get_current_user
 from backend.app.modules.authentication.schemas import LoginRequest, Token
@@ -19,14 +21,23 @@ router = APIRouter(prefix="/auth", tags=["Authentication"])
     summary="User Login",
     description="Authenticate with username/email and password to receive a JWT bearer token.",
 )
-def login(credentials: LoginRequest, db=Depends(get_db)):
+def login(credentials: LoginRequest, request: Request = None, db=Depends(get_db)):
     """Authenticate credentials and issue JWT bearer token."""
+    client = request.client.host if request is not None and request.client else "local"
+    wait = login_throttle.retry_after(credentials.username, client)
+    if wait:
+        raise HTTPException(
+            status_code=status.HTTP_429_TOO_MANY_REQUESTS,
+            detail="Too many failed sign-in attempts. Try again later.",
+            headers={"Retry-After": str(wait)},
+        )
     user = auth_service.authenticate(
         db,
         username_or_email=credentials.username,
         password=credentials.password,
     )
     if not user:
+        login_throttle.failed(credentials.username, client)
         raise HTTPException(
             status_code=status.HTTP_401_UNAUTHORIZED,
             detail="Incorrect username or password",
@@ -38,6 +49,7 @@ def login(credentials: LoginRequest, db=Depends(get_db)):
             detail="User account is inactive",
         )
 
+    login_throttle.succeeded(credentials.username, client)
     return auth_service.create_token_for_user(user)
 
 
