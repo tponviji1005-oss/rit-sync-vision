@@ -66,3 +66,13 @@ class SyncEventResponse(BaseModel):
     updated_at: datetime
 
     model_config = {"from_attributes": True}
+
+
+class EdgeSessionRegistration(BaseModel):
+    """A capture session created on an edge device, registered on the central server."""
+    session_id: str = Field(..., min_length=1, max_length=50, description="Session code from the edge device")
+    room_number: str = Field(..., min_length=1, description="Classroom room number (must exist on the server)")
+    subject_code: str = Field(..., min_length=1, description="Subject code (must exist on the server)")
+    teacher_username: Optional[str] = Field(None, description="Teacher on the edge; mapped to the same username here")
+    start_time: Optional[datetime] = None
+    device_id: Optional[str] = Field(None, max_length=100)

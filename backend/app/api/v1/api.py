@@ -13,6 +13,7 @@ from backend.app.modules.synchronization.router import router as sync_router
 from backend.app.modules.users.router import router as users_router
 from backend.app.modules.audit_logs.router import router as audit_router
 from backend.app.modules.camera.router import router as capture_router
+from backend.app.modules.edge_sync.router import router as edge_router
 from backend.app.modules.face_registration.router import router as face_router
 from backend.app.modules.reports.router import router as reports_router
 
@@ -31,6 +32,7 @@ api_router.include_router(face_router)
 api_router.include_router(capture_router)
 api_router.include_router(reports_router)
 api_router.include_router(audit_router)
+api_router.include_router(edge_router)
 
 
 @api_router.get("/health", tags=["Health"])
@@ -38,8 +40,11 @@ async def versioned_health_check():
     """
     Versioned health check endpoint for RIT-Sync Vision API v1.
     """
+    from backend.app.core.config import settings
+
     return {
         "status": "ok",
         "service": "rit-sync-vision-backend",
         "version": "v1",
+        "run_mode": settings.RUN_MODE,
     }

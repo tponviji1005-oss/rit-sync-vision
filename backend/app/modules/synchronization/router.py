@@ -11,6 +11,7 @@ from backend.app.modules.sessions.repository import session_repository
 from backend.app.modules.synchronization.models import SyncEvent
 from backend.app.modules.synchronization.repository import sync_repository
 from backend.app.modules.synchronization.schemas import (
+    EdgeSessionRegistration,
     SyncBatchRequest,
     SyncBatchResponse,
     SyncEventResponse,
@@ -97,3 +98,53 @@ def list_session_sync_events(
         )
 
     return sync_repository.list_by_session(db, session.id)
+
+
+@router.post("/sessions", summary="Register an Edge Session (idempotent)")
+def register_edge_session(
+    reg: EdgeSessionRegistration,
+    db=Depends(get_db),
+    current_user: User = Depends(get_current_user),
+):
+    """
+    Called by an edge device's sync client before it pushes attendance for a session.
+    Creates the session here as COMPLETED (the edge device owns the live session), or returns
+    the existing one. 200 = already registered, 201 = created, 409 = same code, different data.
+    """
+    from datetime import datetime, timezone
+
+    from fastapi.responses import JSONResponse
+
+    from backend.app.modules.classrooms.repository import classroom_repository
+    from backend.app.modules.sessions.repository import session_repository
+    from backend.app.modules.subjects.repository import subject_repository
+    from backend.app.modules.users.models import UserRole
+    from backend.app.modules.users.repository import user_repository
+
+    room = classroom_repository.get_by_room_number(db, reg.room_number)
+    subject = subject_repository.get_by_subject_code(db, reg.subject_code)
+    if not room or not subject:
+        raise HTTPException(status_code=422, detail="Classroom or subject is not known on the server")
+
+    teacher = user_repository.get_by_username(db, reg.teacher_username) if reg.teacher_username else None
+    is_admin = current_user.role in (UserRole.ADMIN, UserRole.ADMIN.value)
+    if teacher is None or (not is_admin and teacher.id != current_user.id):
+        teacher = current_user
+
+    existing = session_repository.get_by_session_id(db, reg.session_id)
+    if existing:
+        if existing.classroom_id != room.id or existing.subject_id != subject.id:
+            raise HTTPException(status_code=409, detail="Session code already used for a different class")
+        return JSONResponse(status_code=200, content={"session_id": existing.session_id, "created": False})
+
+    start = reg.start_time or datetime.now(timezone.utc)
+    created = session_repository.create_session(db, {
+        "session_id": reg.session_id,
+        "classroom_id": room.id,
+        "subject_id": subject.id,
+        "teacher_id": teacher.id,
+        "status": "COMPLETED",
+        "start_time": start,
+        "expires_at": start,
+    })
+    return JSONResponse(status_code=201, content={"session_id": created.session_id, "created": True})

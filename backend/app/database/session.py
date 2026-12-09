@@ -54,6 +54,7 @@ try:
         import backend.app.modules.synchronization.models  # noqa: F401
         import backend.app.modules.audit_logs.models  # noqa: F401
         import backend.app.modules.face_registration.models  # noqa: F401
+        import backend.app.modules.edge_sync.models  # noqa: F401
 
         Base.metadata.create_all(bind=engine)
         _tables_ready = True

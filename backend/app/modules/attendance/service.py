@@ -254,7 +254,10 @@ class AttendanceService:
                 finalized_results.append(created)
 
         from backend.app.modules.audit_logs.service import AuditAction, audit_service
+        from backend.app.modules.edge_sync.outbox import record_attendance
 
+        for r in finalized_results:
+            record_attendance(db, session_obj, r)
         audit_service.record(
             db, AuditAction.ATTENDANCE_FINALIZED, "session", session_obj.session_id, actor_id=current_user.id,
             details={"decisions": [
@@ -333,6 +336,9 @@ class AttendanceService:
     @staticmethod
     def _audit_manual(db: Any, session_obj: Any, record: Any, current_user: User) -> None:
         from backend.app.modules.audit_logs.service import AuditAction, audit_service
+        from backend.app.modules.edge_sync.outbox import record_attendance
+
+        record_attendance(db, session_obj, record)
 
         audit_service.record(
             db, AuditAction.ATTENDANCE_MANUAL_ENTRY, "session", session_obj.session_id, actor_id=current_user.id,
@@ -390,6 +396,9 @@ class AttendanceService:
         }
         updated = self.repo.update(db, record=record, update_data=update_data)
         from backend.app.modules.audit_logs.service import AuditAction, audit_service
+        from backend.app.modules.edge_sync.outbox import record_attendance
+
+        record_attendance(db, session_obj, updated)
 
         audit_service.record(
             db, AuditAction.ATTENDANCE_CORRECTED, "attendance_record", updated.id, actor_id=current_user.id,

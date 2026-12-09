@@ -10,7 +10,7 @@ Results are stored as PRESENT_CANDIDATE / NEEDS_REVIEW records for teacher revie
 from fastapi import APIRouter, Depends, HTTPException, status
 
 from backend.app.database.session import get_db
-from backend.app.modules.ai_processing.router import authorize_capture
+from backend.app.modules.ai_processing.router import authorize_capture, require_capture_role
 from backend.app.modules.audit_logs.service import AuditAction, audit_service
 from backend.app.modules.authentication.dependencies import get_current_user
 from backend.app.modules.camera import sources
@@ -43,6 +43,7 @@ def start_capture(
     db=Depends(get_db),
     current_user: User = Depends(get_current_user),
 ):
+    require_capture_role()
     session_obj = _session(db, session_id, current_user)
     ctx = SessionContext(
         session_id=session_obj.session_id,
