@@ -9,21 +9,14 @@ This document prepares the move from the Phase 1 laptop webcam to a dedicated cl
 
 ## 1. Camera replacement path
 
-The pipeline only depends on `CameraInputAdapter.stream_frames()`, `fault`, `stopped_by_teacher` and `request_stop()`. A classroom camera is integrated by subclassing:
+The camera is reached only through the Hardware Abstraction Layer (`ai_engine/hardware`). A classroom camera is integrated by configuration (`CAMERA_URI`, or a camera URL per classroom), or by registering one new `CaptureDevice` driver. USB, RTSP/IP, CSI (Raspberry Pi, Jetson), recorded-file, synthetic and fault-simulator drivers already exist, and every driver must pass `ai_engine/tests/test_hal_contract.py`. The full procedure is in `docs/HARDWARE_INTEGRATION_GUIDE.md`.
 
-```python
-class ClassroomCameraAdapter(CameraInputAdapter):
-    def start_capture(self) -> bool: ...    # open RTSP/CSI/USB device, set fault on failure
-    def _read_frame(self): ...              # return (ok, frame_bgr)
-    def stop_capture(self): ...             # release device, switch capture LED off
-```
+The requirements below are enforced by the HAL and the camera adapter:
 
-Requirements for the adapter:
-
-- Set `self.fault = ReasonCode.CAMERA_DISCONNECTED` on any read failure. Never end silently.
-- Drive the physical capture indicator (FR-006/FR-103) from `start_capture` and `stop_capture`.
-- Keep frames in memory only. Do no recording or buffering to disk.
-- Report its resolution and status in `check_health()`.
+- A read failure that persists, or a device that will not open, sets `fault = ReasonCode.CAMERA_DISCONNECTED`; a frozen sensor sets `CAMERA_FROZEN`. A capture never ends silently.
+- The capture indicator (FR-006/FR-103) is an `IndicatorDevice` (`CAPTURE_INDICATOR=gpio:<pin>` on a Pi), switched on after the device opens and off on every exit path.
+- Frames stay in memory only. No driver records or buffers to disk.
+- Resolution and status are reported by `CaptureDevice.health()` and shown in System Status.
 
 ## 2. Camera geometry checklist (validation stages A/B)
 

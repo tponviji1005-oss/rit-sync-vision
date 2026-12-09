@@ -12,8 +12,9 @@ class CaptureStartRequest(BaseModel):
     permit_token: str = Field(..., min_length=1, description="permit_token from POST /api/v1/sessions/")
     camera_source: Optional[str] = Field(
         None,
-        description="'synthetic', a device index such as '0', an rtsp:// or http(s):// URL, or a video file "
-        "under storage/videos/. Default: the classroom camera, then CAMERA_RTSP_STREAM_URL, then device 0.",
+        description="'synthetic', a device index such as '0', an rtsp:// or http(s):// URL, csi://0?platform=pi, "
+        "sim://?... (fault simulator), or a clip in RECORDINGS_DIR. Default: the classroom camera, then "
+        "CAMERA_RTSP_STREAM_URL, then CAMERA_URI.",
     )
     duration_seconds: int = Field(30, ge=30, le=120, description="Capture window (30-120 s)")
 

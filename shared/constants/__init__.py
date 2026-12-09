@@ -57,6 +57,7 @@ class ReasonCode(str, Enum):
 
     # Camera / Session
     CAMERA_DISCONNECTED = "CAMERA_DISCONNECTED"
+    CAMERA_FROZEN = "CAMERA_FROZEN"  # Sensor keeps delivering the identical frame
     PERMIT_EXPIRED = "PERMIT_EXPIRED"
     PERMIT_INVALID = "PERMIT_INVALID"
     MODEL_UNAVAILABLE = "MODEL_UNAVAILABLE"

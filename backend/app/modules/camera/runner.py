@@ -71,6 +71,8 @@ class CaptureJobManager:
 
     def start(self, session_obj, ctx, camera_value, camera_kind: str, actor_id: int, db) -> CaptureJob:
         from ai_engine.camera_input import CameraInputAdapter
+        from ai_engine.hardware import open_indicator
+        from backend.app.core.config import settings
         from backend.app.modules.ai_processing.service import ai_service
 
         with self._registry_lock:
@@ -79,7 +81,12 @@ class CaptureJobManager:
                 raise HTTPException(status.HTTP_409_CONFLICT, detail="A capture is already running for this session")
             if not ai_service.capture_lock.acquire(blocking=False):
                 raise HTTPException(status.HTTP_409_CONFLICT, detail="Another capture is already running on this device")
-            job = CaptureJob(session_obj.session_id, camera_kind, ctx.duration_seconds, CameraInputAdapter(source=camera_value))
+            try:
+                adapter = CameraInputAdapter(source=camera_value, indicator=open_indicator(settings.CAPTURE_INDICATOR))
+            except Exception as exc:
+                ai_service.capture_lock.release()
+                raise HTTPException(status.HTTP_400_BAD_REQUEST, detail=f"Camera source not usable ({type(exc).__name__})")
+            job = CaptureJob(session_obj.session_id, camera_kind, ctx.duration_seconds, adapter)
             self._jobs[session_obj.session_id] = job
 
         audit_service.record(

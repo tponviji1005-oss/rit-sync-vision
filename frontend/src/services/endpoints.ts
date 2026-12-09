@@ -110,6 +110,13 @@ export const api = {
     health: () => request<{ status: string; service: string; version?: string }>('/api/v1/health'),
     aiStatus: () => request<AIStatus>('/api/v1/attendance/ai-status'),
     aiHealth: () => request<AIHealth>('/api/v1/ai/health'),
+    hardware: () =>
+      request<{
+        configured_source: string
+        indicator: string
+        device: { driver?: string; uri: string; healthy: boolean; status: string; resolution?: string; error?: string }
+        drivers: Record<string, string>
+      }>('/api/v1/ai/hardware'),
     syncStatus: () => request<{ status: string; module: string; version: string }>('/api/v1/sync/status'),
   },
 }

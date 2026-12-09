@@ -758,8 +758,9 @@ Only authorized, consented images may be uploaded. Images are decoded in memory 
 The backend runs the AI capture in the background and stores the results as candidates for teacher review. Nothing is finalized automatically; students without evidence stay `NOT_OBSERVED`.
 
 #### `POST /api/v1/sessions/{session_id}/capture`
-- **Body:** `{"permit_token": "<from POST /api/v1/sessions/>", "camera_source": "synthetic | 0 | rtsp://... | clip.avi", "duration_seconds": 30}`.
-- `camera_source` is optional. Default order: the classroom's `camera_stream_url`, then `CAMERA_RTSP_STREAM_URL`, then device `0`. File sources must be inside `storage/videos/`.
+- **Body:** `{"permit_token": "<from POST /api/v1/sessions/>", "camera_source": "synthetic | 0 | rtsp://... | csi://0 | sim://?... | clip.avi", "duration_seconds": 30}`.
+- `camera_source` is optional. Default order: the classroom's `camera_stream_url`, then `CAMERA_RTSP_STREAM_URL`, then `CAMERA_URI` (default `0`, the laptop webcam).
+- Accepted from a request: `synthetic`, a device index, `rtsp://`/`http(s)://`, `csi://N?platform=pi|jetson`, `sim://?...` (fault simulator), or a clip inside `RECORDINGS_DIR` (default `./recordings`). `gst://` pipelines and custom drivers are accepted only from server configuration.
 - **Auth:** Teacher owner of the session, or Admin, plus a valid permit for this session.
 - **Responses:** `202` with the job status; `400` disallowed source; `403` invalid permit; `409` a capture is already running (one camera per device).
 
