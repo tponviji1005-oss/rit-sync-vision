@@ -10,18 +10,25 @@ from backend.app.core.config import settings
 try:
     from sqlalchemy import create_engine
     from sqlalchemy.orm import sessionmaker, Session
+    from sqlalchemy.pool import StaticPool
 
     connect_args = {}
+    engine_kwargs = {}
     if settings.DATABASE_URL.startswith("sqlite"):
         connect_args["check_same_thread"] = False
         db_path = settings.DATABASE_URL.replace("sqlite:///", "")
-        if db_path and db_path != ":memory:" and not db_path.startswith(":"):
+        if not db_path or db_path == ":memory:":
+            # Every new in-memory SQLite connection is a separate empty database;
+            # share a single connection so tables and data are visible everywhere.
+            engine_kwargs["poolclass"] = StaticPool
+        elif not db_path.startswith(":"):
             db_file = Path(db_path)
             db_file.parent.mkdir(parents=True, exist_ok=True)
 
     engine = create_engine(
         settings.DATABASE_URL,
         connect_args=connect_args,
+        **engine_kwargs,
     )
 
     SessionLocal = sessionmaker(
@@ -30,11 +37,31 @@ try:
         bind=engine,
     )
 
+    _tables_ready = False
+
+    def init_db() -> None:
+        """Create all tables (idempotent). Imports every model so Base knows them."""
+        global _tables_ready
+        if _tables_ready:
+            return
+        from backend.app.database.base import Base
+        import backend.app.modules.users.models  # noqa: F401
+        import backend.app.modules.students.models  # noqa: F401
+        import backend.app.modules.classrooms.models  # noqa: F401
+        import backend.app.modules.subjects.models  # noqa: F401
+        import backend.app.modules.sessions.models  # noqa: F401
+        import backend.app.modules.attendance.models  # noqa: F401
+        import backend.app.modules.synchronization.models  # noqa: F401
+
+        Base.metadata.create_all(bind=engine)
+        _tables_ready = True
+
     def get_db() -> Generator[Session, None, None]:
         """
         FastAPI dependency that yields a SQLAlchemy database session.
         Ensures the session is cleanly closed after request completion.
         """
+        init_db()
         db = SessionLocal()
         try:
             yield db

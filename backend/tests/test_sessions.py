@@ -481,9 +481,18 @@ def test_sec_ses_01_raw_tokens_never_stored_in_database(client, session_test_con
     assert issued_token is not None
 
     # Inspect SQLite database directly
-    cursor = db_session.connection.cursor()
-    cursor.execute("SELECT token_hash FROM capture_permits WHERE session_id = ?", (resp.json()["id"],))
-    rows = cursor.fetchall()
+    session_id = resp.json().get("id", resp.json().get("session_id"))
+    if callable(db_session.connection):  # SQLAlchemy Session
+        from sqlalchemy import text
+
+        rows = db_session.execute(
+            text("SELECT token_hash FROM capture_permits WHERE session_id = :sid"),
+            {"sid": session_id},
+        ).fetchall()
+    else:  # fallback sqlite3-backed session
+        cursor = db_session.connection.cursor()
+        cursor.execute("SELECT token_hash FROM capture_permits WHERE session_id = ?", (session_id,))
+        rows = cursor.fetchall()
     assert len(rows) >= 1
     stored_hash = rows[0][0]
 
