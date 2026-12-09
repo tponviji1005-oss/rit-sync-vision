@@ -724,6 +724,25 @@ Used by mobile or web clients operating in offline/disconnected environments. Lo
 - **Description:** List all sync events associated with a capture session.
 - **Auth:** `Bearer <token>` (Teacher owner or Admin).
 
+### Section K: AI Engine
+
+Both endpoints require login. `process-session` opens a camera, so it also requires a valid capture permit.
+
+#### `GET /api/v1/ai/health`
+- **Description:** Detector, encoder, storage and clock readiness, plus a camera check for `camera_source` (`synthetic` by default, a device index such as `0`, or a video path).
+- **Auth:** `Bearer <token>` (Teacher or Admin).
+
+#### `POST /api/v1/ai/process-session`
+- **Description:** Runs one bounded capture window (30-120 s) and returns `AIProcessingResult` (observations, candidates, faults, model version).
+- **Auth:** `Bearer <token>` (Teacher owner of the session, or Admin).
+- **Permit rule:** `session_context.permit_id` must be the `permit_token` returned by `POST /api/v1/sessions/`. The token must be valid, unrevoked and unexpired, its session must be `ACTIVE`, and it must belong to `session_context.session_id`. Otherwise the call returns `403` and the camera is never opened.
+
+### First admin on a fresh install
+
+Creating users requires an admin, so a new database needs one of:
+- Set `FIRST_ADMIN_USERNAME`, `FIRST_ADMIN_PASSWORD` (8+ characters) and `FIRST_ADMIN_EMAIL`; the admin is created at startup only if no users exist.
+- Run `python scripts/create_admin.py --username <name> --email <email>`.
+
 ---
 
 ## 4. Unimplemented / Out-of-Scope Features for Frontend

@@ -12,7 +12,7 @@ The script verifies a SHA-256 checksum for each file.
 
 | File | Role | Source / licence | In Git? |
 |---|---|---|---|
-| `face_detection_yunet_2023mar.onnx` | Primary multi-face detector (bbox + 5 landmarks + score) | OpenCV Zoo, MIT | Yes (~230 KB) |
+| `face_detection_yunet_2023mar.onnx` | Primary multi-face detector (bbox + 5 landmarks + score) | OpenCV Zoo, MIT | **No**: download script (`*.onnx` is gitignored), ~230 KB |
 | `haarcascade_frontalface_default.xml` | Detector fallback on OpenCV 4.x (`cv2.CascadeClassifier`) | OpenCV, Intel licence (BSD-style) | Yes |
 | `face_recognition_sface_2021dec.onnx` | Face recognition, 128-d embeddings (`cv2.FaceRecognizerSF`) | OpenCV Zoo, Apache-2.0 | **No**: download script, gitignored |
 

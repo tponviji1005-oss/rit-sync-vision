@@ -2,18 +2,29 @@
 RIT Sync Vision - Backend Application Entry Point
 """
 
+from contextlib import asynccontextmanager
+
 from fastapi import FastAPI
 from fastapi.middleware.cors import CORSMiddleware
 from backend.app.modules.ai_processing.router import router as ai_router
 
 from backend.app.core.config import settings
 from backend.app.api.v1.api import api_router
+from backend.app.core.bootstrap import run_startup_bootstrap
+
+
+@asynccontextmanager
+async def lifespan(_app: FastAPI):
+    run_startup_bootstrap()
+    yield
+
 
 app = FastAPI(
     title="RIT Sync Vision API",
     description="Vision-based Automated Attendance and Synchronization System",
     version="0.1.0",
     debug=settings.DEBUG,
+    lifespan=lifespan,
 )
 
 # CORS setup

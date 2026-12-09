@@ -46,31 +46,42 @@ CONFIDENCE_THRESHOLD = 0.70
 
 def check_ai_engine_status() -> Dict[str, Any]:
     """
-    Check the availability and implementation state of the ai_engine package.
-    Documents unresolved external dependencies as mandated by project workflow.
+    Report the real readiness of the ai_engine package (detector, encoder, storage, clock).
+    The camera is not opened here; use GET /api/v1/ai/health for a camera check.
     """
+    contract = {
+        "session_id": "string",
+        "observations": [
+            {
+                "track_id": "string",
+                "candidate_student_id": "string or null",
+                "match_state": "MATCHED | UNKNOWN | INSUFFICIENT_QUALITY | NEEDS_REVIEW",
+                "confidence": "float [0.0 - 1.0]",
+                "reason_codes": "list of strings",
+                "evidence_count": "integer >= 0",
+            }
+        ],
+    }
+    try:
+        from backend.app.modules.ai_processing.service import ai_service
+
+        health = ai_service.pipeline.check_health(camera_adapter=None)
+    except Exception as exc:
+        return {
+            "engine_package": "ai_engine",
+            "available": False,
+            "status": "UNAVAILABLE",
+            "detail": f"AI engine could not be loaded ({type(exc).__name__})",
+            "contract": contract,
+        }
     return {
         "engine_package": "ai_engine",
-        "available": False,
-        "status": "NOT_IMPLEMENTED",
-        "detail": (
-            "The ai_engine directory currently contains placeholder structures only (.gitkeep). "
-            "Backend integration boundary is implemented according to MANAGE.md §5 contracts "
-            "and awaits AI engine pipeline implementation."
-        ),
-        "contract": {
-            "session_id": "string",
-            "observations": [
-                {
-                    "track_id": "string",
-                    "candidate_student_id": "string or null",
-                    "match_state": "MATCHED | UNKNOWN | INSUFFICIENT_QUALITY | NEEDS_REVIEW",
-                    "confidence": "float [0.0 - 1.0]",
-                    "reason_codes": "list of strings",
-                    "evidence_count": "integer >= 0",
-                }
-            ],
-        },
+        "available": True,
+        "status": health.overall_status,
+        "model_ready": health.model_ready,
+        "detail": "AI engine loaded; camera readiness is checked per session",
+        "components": {k: v for k, v in health.details.items() if k != "camera"},
+        "contract": contract,
     }
 
 
