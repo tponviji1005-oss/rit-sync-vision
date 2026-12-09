@@ -5,6 +5,7 @@ Author: Paul Bryton Raj & Pon Vijayalakshmi
 Connects FastAPI backend requests with the internal AI Engine pipeline.
 """
 
+import threading
 from typing import List, Dict, Optional, Any
 from shared.schemas import (
     SessionContext,
@@ -24,6 +25,9 @@ class AIProcessingService:
 
     def __init__(self):
         self.pipeline = AIEnginePipeline()
+        # The pipeline keeps per-run tracking state, and one device has one camera:
+        # only one capture may run at a time in this process.
+        self.capture_lock = threading.Lock()
 
     def get_health(self, camera_source: Any = "synthetic") -> DeviceHealthStatus:
         adapter = CameraInputAdapter(source=camera_source)

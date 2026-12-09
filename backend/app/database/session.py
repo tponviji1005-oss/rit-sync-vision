@@ -52,6 +52,8 @@ try:
         import backend.app.modules.sessions.models  # noqa: F401
         import backend.app.modules.attendance.models  # noqa: F401
         import backend.app.modules.synchronization.models  # noqa: F401
+        import backend.app.modules.audit_logs.models  # noqa: F401
+        import backend.app.modules.face_registration.models  # noqa: F401
 
         Base.metadata.create_all(bind=engine)
         _tables_ready = True

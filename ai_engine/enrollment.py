@@ -28,6 +28,7 @@ class EnrollmentResult:
     template: Optional[EnrolledTemplate] = None
     reason_codes: List[ReasonCode] = field(default_factory=list)
     message: str = ""
+    images_used: int = 0
 
 
 class FaceEnroller:
@@ -90,4 +91,5 @@ class FaceEnroller:
             template=template,
             reason_codes=reasons,
             message=f"Enrolled from {len(embeddings)} of {len(images_bgr)} image(s).",
+            images_used=len(embeddings),
         )

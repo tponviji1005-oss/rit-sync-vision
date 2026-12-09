@@ -737,6 +737,51 @@ Both endpoints require login. `process-session` opens a camera, so it also requi
 - **Auth:** `Bearer <token>` (Teacher owner of the session, or Admin).
 - **Permit rule:** `session_context.permit_id` must be the `permit_token` returned by `POST /api/v1/sessions/`. The token must be valid, unrevoked and unexpired, its session must be `ACTIVE`, and it must belong to `session_context.session_id`. Otherwise the call returns `403` and the camera is never opened.
 
+### Section L: Face Registration
+
+Only authorized, consented images may be uploaded. Images are decoded in memory and never stored; only the AES-GCM encrypted template is kept.
+
+#### `POST /api/v1/students/{student_id}/face`
+- **Body:** `multipart/form-data`, field `images` (1-5 files, 5 MB each, exactly one face per image).
+- **Auth:** `Bearer <token>` (Teacher or Admin).
+- **Responses:** `200` with `is_enrolled`, `model_version`, `images_used`, `rejected_reasons`; `400` unreadable or empty file; `413` file too large; `422` no usable single face.
+- A new enrollment replaces the previous template.
+
+#### `GET /api/v1/students/{student_id}/face`
+- Enrollment status (no biometric data). **Auth:** Teacher or Admin.
+
+#### `DELETE /api/v1/students/{student_id}/face`
+- Consent withdrawal: deactivates and wipes the stored ciphertext. **Auth:** Admin.
+
+### Section M: Capture Control (AI run per session)
+
+The backend runs the AI capture in the background and stores the results as candidates for teacher review. Nothing is finalized automatically; students without evidence stay `NOT_OBSERVED`.
+
+#### `POST /api/v1/sessions/{session_id}/capture`
+- **Body:** `{"permit_token": "<from POST /api/v1/sessions/>", "camera_source": "synthetic | 0 | rtsp://... | clip.avi", "duration_seconds": 30}`.
+- `camera_source` is optional. Default order: the classroom's `camera_stream_url`, then `CAMERA_RTSP_STREAM_URL`, then device `0`. File sources must be inside `storage/videos/`.
+- **Auth:** Teacher owner of the session, or Admin, plus a valid permit for this session.
+- **Responses:** `202` with the job status; `400` disallowed source; `403` invalid permit; `409` a capture is already running (one camera per device).
+
+#### `GET /api/v1/sessions/{session_id}/capture`
+- Job status: `state` (`INITIALIZING`, `CAPTURING`, `PROCESSING`, `COMPLETED`, `STOPPED`, `FAILED`), frame and track counts, `fault_reasons`, `model_version`, and `stored` counts (`present_candidates`, `needs_review`, `not_observed`, `skipped_finalized`).
+
+#### `POST /api/v1/sessions/{session_id}/capture/stop`
+- Teacher stop. The run ends as `STOPPED` and partial results are kept for review.
+
+### Section N: Reports
+
+#### `GET /api/v1/reports/sessions/{session_id}/csv`
+- CSV columns: `student_id, name, status, finalized, confidence, source, notes`. **Auth:** Teacher owner or Admin.
+
+#### `GET /api/v1/reports/students/{student_id}`
+- Finalized present and absent counts, records awaiting review, and `attendance_rate` computed from teacher-finalized records only. **Auth:** Teacher or Admin.
+
+### Section O: Audit Log
+
+#### `GET /api/v1/audit-logs/?action=&entity_type=&entity_id=`
+- Newest first. Actions: `ATTENDANCE_FINALIZED`, `ATTENDANCE_CORRECTED`, `ATTENDANCE_MANUAL_ENTRY`, `FACE_ENROLLED`, `FACE_REVOKED`, `CAPTURE_STARTED`, `CAPTURE_STOP_REQUESTED`, `CAPTURE_FINISHED`. Entries never contain images, embeddings, tokens or passwords. **Auth:** Admin.
+
 ### First admin on a fresh install
 
 Creating users requires an admin, so a new database needs one of:
@@ -749,11 +794,5 @@ Creating users requires an admin, so a new database needs one of:
 
 To avoid broken client calls, Rakesh should note that the following features are **not** implemented in the backend API:
 
-1. **Reports Module (`/api/v1/reports/*`)**:
-   - The directory `backend/app/modules/reports` is currently empty.
-   - Aggregate PDF/Excel reporting and department-wide analytics endpoints are not yet implemented.
-   - *Workaround for Frontend:* Aggregate data from `GET /api/v1/attendance/sessions/{session_id}` and `GET /api/v1/attendance/students/{student_id}`.
-2. **User Modification & Deletion (`PUT /api/v1/users/{id}`, `DELETE /api/v1/users/{id}`)**:
+1. **User Modification & Deletion (`PUT /api/v1/users/{id}`, `DELETE /api/v1/users/{id}`)**:
    - Currently, user accounts can only be created (`POST`) and retrieved (`GET`). Updating and deleting user accounts via REST are not registered in the API router.
-3. **Face Registration Endpoints (`/api/v1/face-registration/*`)**:
-   - Biometric face template ingestion and camera calibration routes do not exist as REST APIs. Face enrolment metadata is managed internally through student attributes.

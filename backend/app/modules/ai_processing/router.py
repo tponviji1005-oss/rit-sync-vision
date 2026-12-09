@@ -86,6 +86,8 @@ def process_capture_session(
     Non-negotiable rule: NOT_OBSERVED != ABSENT.
     """
     authorize_capture(db, req.session_context, current_user)
+    if not ai_service.capture_lock.acquire(blocking=False):
+        raise HTTPException(status_code=status.HTTP_409_CONFLICT, detail="Another capture is already running")
     try:
         return ai_service.execute_session(
             session_context=req.session_context,
@@ -96,3 +98,5 @@ def process_capture_session(
         )
     except Exception as e:
         raise HTTPException(status_code=500, detail=f"AI session execution error: {type(e).__name__}")
+    finally:
+        ai_service.capture_lock.release()

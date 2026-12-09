@@ -253,6 +253,15 @@ class AttendanceService:
                 created = self.repo.create(db, record_data=record_data)
                 finalized_results.append(created)
 
+        from backend.app.modules.audit_logs.service import AuditAction, audit_service
+
+        audit_service.record(
+            db, AuditAction.ATTENDANCE_FINALIZED, "session", session_obj.session_id, actor_id=current_user.id,
+            details={"decisions": [
+                {"student_id": r.student_institutional_id, "previous": r.previous_status, "status": r.status}
+                for r in finalized_results
+            ]},
+        )
         return [self._to_response(r) for r in finalized_results]
 
     def create_manual_record(
@@ -300,6 +309,7 @@ class AttendanceService:
                 "notes": manual_in.notes or existing.notes,
             }
             updated = self.repo.update(db, record=existing, update_data=update_data)
+            self._audit_manual(db, session_obj, updated, current_user)
             return self._to_response(updated)
 
         record_data = {
@@ -317,7 +327,18 @@ class AttendanceService:
             "notes": manual_in.notes,
         }
         created = self.repo.create(db, record_data=record_data)
+        self._audit_manual(db, session_obj, created, current_user)
         return self._to_response(created)
+
+    @staticmethod
+    def _audit_manual(db: Any, session_obj: Any, record: Any, current_user: User) -> None:
+        from backend.app.modules.audit_logs.service import AuditAction, audit_service
+
+        audit_service.record(
+            db, AuditAction.ATTENDANCE_MANUAL_ENTRY, "session", session_obj.session_id, actor_id=current_user.id,
+            details={"student_id": record.student_institutional_id, "previous": record.previous_status,
+                     "status": record.status},
+        )
 
     def update_record(
         self,
@@ -368,6 +389,13 @@ class AttendanceService:
             "notes": update_in.notes.strip(),
         }
         updated = self.repo.update(db, record=record, update_data=update_data)
+        from backend.app.modules.audit_logs.service import AuditAction, audit_service
+
+        audit_service.record(
+            db, AuditAction.ATTENDANCE_CORRECTED, "attendance_record", updated.id, actor_id=current_user.id,
+            details={"student_id": updated.student_institutional_id, "previous": update_data["previous_status"],
+                     "status": updated.status, "notes": updated.notes},
+        )
         return self._to_response(updated)
 
     def get_record(self, db: Any, record_id: int, current_user: User) -> AttendanceRecordResponse:
