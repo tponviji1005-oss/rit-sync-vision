@@ -111,3 +111,12 @@ source .venv/bin/activate
 pip install -r requirements.txt
 uvicorn backend.app.main:app --reload
 ```
+
+### 4. Running Tests
+```bash
+python scripts/download_models.py     # SFace weights (once)
+python -m pytest -m "not slow"        # fast suite (~1 min)
+python -m pytest -m slow              # real-time capture tests (~2 min)
+cd frontend && npm ci && npm run lint && npm run build
+```
+CI (`.github/workflows/ci.yml`) runs all of these on every pull request.
