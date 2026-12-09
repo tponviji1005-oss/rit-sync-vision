@@ -1,229 +1,112 @@
 import { useState } from 'react'
-
-type ReportRow = {
-  week: string
-  className: string
-  period: 'This month' | 'Last month'
-  sessions: number
-  students: number
-  candidateRate: number
-}
-
-const sampleReports: ReportRow[] = [
-  { week: 'Week 1', className: 'CSE - A', period: 'This month', sessions: 2, students: 62, candidateRate: 78 },
-  { week: 'Week 2', className: 'CSE - A', period: 'This month', sessions: 2, students: 62, candidateRate: 84 },
-  { week: 'Week 3', className: 'CSE - B', period: 'This month', sessions: 2, students: 61, candidateRate: 91 },
-  { week: 'Week 4', className: 'CSE - F', period: 'This month', sessions: 2, students: 62, candidateRate: 94 },
-  { week: 'Week 1', className: 'CSE - A', period: 'Last month', sessions: 2, students: 62, candidateRate: 89 },
-  { week: 'Week 2', className: 'CSE - B', period: 'Last month', sessions: 2, students: 61, candidateRate: 87 },
-]
+import { useAuth } from '../auth/AuthContext'
+import {
+  ApiView, Card, Field, Notice, PageHeader, Stat, inputClass, primaryButton,
+} from '../components/ui/kit'
+import { formatDateTime, downloadText } from '../utils/format'
+import { errorMessage, useApi } from '../hooks/useApi'
+import { api } from '../services/endpoints'
+import type { StudentReport } from '../services/types'
 
 export default function Reports() {
-  const [classFilter, setClassFilter] = useState('All classes')
-  const [periodFilter, setPeriodFilter] = useState<'This month' | 'Last month'>(
-    'This month',
-  )
-
-  const filteredReports = sampleReports.filter((row) => {
-    const matchesClass =
-      classFilter === 'All classes' || row.className === classFilter
-    return matchesClass && row.period === periodFilter
+  const { user } = useAuth()
+  const isAdmin = user?.role === 'admin'
+  const lists = useApi(async () => {
+    const [sessions, students] = await Promise.all([api.sessions.list(), api.students.list()])
+    return { sessions, students }
   })
+  const audit = useApi(() => (isAdmin ? api.audit.list() : Promise.resolve([])), [isAdmin])
+  const [sessionId, setSessionId] = useState('')
+  const [studentId, setStudentId] = useState('')
+  const [report, setReport] = useState<StudentReport | null>(null)
+  const [error, setError] = useState('')
 
-  const totalSessions = filteredReports.reduce(
-    (total, row) => total + row.sessions,
-    0,
-  )
-  const averageCandidateRate =
-    filteredReports.length === 0
-      ? 0
-      : Math.round(
-          filteredReports.reduce((total, row) => total + row.candidateRate, 0) /
-            filteredReports.length,
-        )
+  async function exportSession() {
+    setError('')
+    try {
+      downloadText(`attendance-${sessionId}.csv`, await api.reports.sessionCsv(sessionId))
+    } catch (err) {
+      setError(errorMessage(err))
+    }
+  }
 
-  function exportPreviewCsv() {
-    const header = 'Week,Class,Period,Sessions,Students,Candidate rate'
-    const rows = filteredReports.map((row) =>
-      [
-        row.week,
-        row.className,
-        row.period,
-        row.sessions,
-        row.students,
-        `${row.candidateRate}%`,
-      ].join(','),
-    )
-    const csv = [header, ...rows].join('\n')
-    const file = new Blob([csv], { type: 'text/csv;charset=utf-8' })
-    const url = URL.createObjectURL(file)
-    const link = document.createElement('a')
-
-    link.href = url
-    link.download = 'rit-sync-report-preview.csv'
-    link.click()
-    URL.revokeObjectURL(url)
+  async function loadStudent(id: string) {
+    setStudentId(id)
+    setReport(null)
+    setError('')
+    if (!id) return
+    try {
+      setReport(await api.reports.student(id))
+    } catch (err) {
+      setError(errorMessage(err))
+    }
   }
 
   return (
     <div className="space-y-6">
-      <header className="flex flex-wrap items-start justify-between gap-4">
-        <div>
-          <p className="text-sm text-gray-400">Insights</p>
-          <h2 className="mt-1 text-2xl font-semibold">Reports &amp; Analytics</h2>
-          <p className="mt-1 text-sm text-gray-400">
-            Example attendance candidate trends
-          </p>
-        </div>
-        <span className="rounded-full border border-amber-500/40 bg-amber-500/10 px-3 py-1 text-xs text-amber-200">
-          Sample preview data
-        </span>
-      </header>
+      <PageHeader eyebrow="Reporting" title="Reports" subtitle="Exports and summaries from finalized attendance" />
+      {error && <Notice tone="bad">{error}</Notice>}
 
-      <section className="flex flex-wrap items-end gap-3 rounded-xl border border-white/10 bg-[#18181b] p-5">
-        <div>
-          <label htmlFor="report-class" className="mb-2 block text-sm text-gray-300">
-            Class
-          </label>
-          <select
-            id="report-class"
-            value={classFilter}
-            onChange={(event) => setClassFilter(event.target.value)}
-            className="rounded-lg border border-white/10 bg-[#0d0d0f] px-3 py-2 text-sm text-white"
-          >
-            <option>All classes</option>
-            <option>CSE - A</option>
-            <option>CSE - B</option>
-            <option>CSE - F</option>
-          </select>
-        </div>
+      <ApiView loading={lists.loading && !lists.data} error={lists.error} onRetry={lists.reload}>
+        <div className="grid gap-6 xl:grid-cols-2">
+          <Card title="Session export" subtitle="CSV with every student’s status for one session">
+            <div className="flex flex-wrap items-end gap-4 p-5">
+              <div className="min-w-64 flex-1">
+                <Field label="Session" htmlFor="report-session">
+                  <select id="report-session" className={inputClass} value={sessionId} onChange={(e) => setSessionId(e.target.value)}>
+                    <option value="">Choose a session…</option>
+                    {(lists.data?.sessions ?? []).map((s) => (
+                      <option key={s.session_id} value={s.session_id}>{s.session_id} · {formatDateTime(s.start_time)}</option>
+                    ))}
+                  </select>
+                </Field>
+              </div>
+              <button type="button" className={primaryButton} disabled={!sessionId} onClick={() => void exportSession()}>
+                Download CSV
+              </button>
+            </div>
+          </Card>
 
-        <div>
-          <label htmlFor="report-period" className="mb-2 block text-sm text-gray-300">
-            Period
-          </label>
-          <select
-            id="report-period"
-            value={periodFilter}
-            onChange={(event) =>
-              setPeriodFilter(event.target.value as 'This month' | 'Last month')
-            }
-            className="rounded-lg border border-white/10 bg-[#0d0d0f] px-3 py-2 text-sm text-white"
-          >
-            <option>This month</option>
-            <option>Last month</option>
-          </select>
-        </div>
-
-        <button
-          type="button"
-          onClick={exportPreviewCsv}
-          disabled={filteredReports.length === 0}
-          className="rounded-lg bg-[#cd202c] px-4 py-2 text-sm font-semibold text-white disabled:cursor-not-allowed disabled:opacity-50"
-        >
-          Export preview CSV
-        </button>
-      </section>
-
-      <section className="grid gap-4 sm:grid-cols-3">
-        {[
-          { label: 'Sessions in preview', value: String(totalSessions) },
-          {
-            label: 'Students represented',
-            value: String(
-              Math.max(0, ...filteredReports.map((row) => row.students)),
-            ),
-          },
-          { label: 'Average candidate rate', value: `${averageCandidateRate}%` },
-        ].map((summary) => (
-          <article
-            key={summary.label}
-            className="rounded-xl border border-white/10 bg-[#18181b] p-5"
-          >
-            <p className="text-sm text-gray-400">{summary.label}</p>
-            <p className="mt-3 text-3xl font-semibold">{summary.value}</p>
-          </article>
-        ))}
-      </section>
-
-      <section className="grid gap-6 xl:grid-cols-[1.5fr_1fr]">
-        <article className="rounded-xl border border-white/10 bg-[#18181b] p-5">
-          <div>
-            <h3 className="font-semibold">Candidate trend</h3>
-            <p className="mt-1 text-sm text-gray-400">
-              Example weekly candidate rate · {periodFilter}
-            </p>
-          </div>
-
-          {filteredReports.length === 0 ? (
-            <p className="mt-6 rounded-lg bg-[#0d0d0f] p-5 text-sm text-gray-400">
-              No preview data for these filters.
-            </p>
-          ) : (
-            <div
-              role="img"
-              aria-label="Sample weekly candidate rate chart"
-              className="mt-6 flex h-56 items-end gap-3 border-b border-l border-white/10 px-3"
-            >
-              {filteredReports.map((row) => (
-                <div
-                  key={`${row.period}-${row.className}-${row.week}`}
-                  className="flex h-full flex-1 flex-col items-center justify-end gap-2"
-                >
-                  <span className="text-xs text-gray-400">
-                    {row.candidateRate}%
-                  </span>
-                  <div
-                    className="w-full max-w-14 rounded-t-md bg-[#cd202c]"
-                    style={{ height: `${row.candidateRate}%` }}
-                  />
-                  <span className="mb-2 text-[10px] text-gray-500">
-                    {row.week}
-                  </span>
+          <Card title="Student summary" subtitle="Counts from teacher-finalized records only">
+            <div className="space-y-4 p-5">
+              <Field label="Student" htmlFor="report-student">
+                <select id="report-student" className={inputClass} value={studentId} onChange={(e) => void loadStudent(e.target.value)}>
+                  <option value="">Choose a student…</option>
+                  {(lists.data?.students ?? []).map((s) => (
+                    <option key={s.id} value={s.student_id}>{s.student_id} · {s.first_name} {s.last_name}</option>
+                  ))}
+                </select>
+              </Field>
+              {report && (
+                <div className="grid grid-cols-2 gap-3">
+                  <Stat label="Present" value={report.finalized_present} tone="good" />
+                  <Stat label="Absent" value={report.finalized_absent} />
+                  <Stat label="Awaiting review" value={report.awaiting_teacher_review} tone="warn" />
+                  <Stat label="Attendance rate"
+                    value={report.attendance_rate == null ? '—' : `${Math.round(report.attendance_rate * 100)}%`} />
                 </div>
+              )}
+            </div>
+          </Card>
+        </div>
+      </ApiView>
+
+      {isAdmin && (
+        <Card title="Audit log" subtitle="Latest 100 actions: finalization, corrections, enrollment and captures">
+          <ApiView loading={audit.loading && !audit.data} error={audit.error} onRetry={audit.reload}
+            empty={(audit.data ?? []).length === 0} emptyMessage="No audited actions yet.">
+            <ul className="divide-y divide-white/10 text-sm">
+              {(audit.data ?? []).map((a) => (
+                <li key={a.id} className="grid gap-1 px-5 py-3 sm:grid-cols-[180px_220px_1fr]">
+                  <span className="text-gray-400">{formatDateTime(a.created_at)}</span>
+                  <span className="font-medium">{a.action}</span>
+                  <span className="text-gray-400">{a.entity_type} {a.entity_id} · user {a.actor_id ?? '—'}</span>
+                </li>
               ))}
-            </div>
-          )}
-
-          <p className="mt-4 text-xs leading-5 text-gray-500">
-            Candidate rates are not final attendance decisions. Teachers review
-            and finalize attendance records.
-          </p>
-        </article>
-
-        <article className="rounded-xl border border-white/10 bg-[#18181b] p-5">
-          <h3 className="font-semibold">Review guide</h3>
-          <p className="mt-1 text-sm text-gray-400">
-            Keep system observations distinct
-          </p>
-
-          <div className="mt-5 space-y-3">
-            <div className="rounded-lg bg-emerald-500/10 p-4">
-              <p className="font-medium text-emerald-200">Present candidate</p>
-              <p className="mt-1 text-sm text-gray-400">
-                A suggestion for teacher review.
-              </p>
-            </div>
-            <div className="rounded-lg bg-amber-500/10 p-4">
-              <p className="font-medium text-amber-200">Needs review</p>
-              <p className="mt-1 text-sm text-gray-400">
-                Evidence or identity needs a teacher decision.
-              </p>
-            </div>
-            <div className="rounded-lg bg-white/5 p-4">
-              <p className="font-medium text-gray-200">Not observed</p>
-              <p className="mt-1 text-sm text-gray-400">
-                Does not mean absent.
-              </p>
-            </div>
-          </div>
-        </article>
-      </section>
-
-      <p className="text-xs text-gray-500">
-        Preview only. This page and its CSV export use example data, not live
-        attendance records.
-      </p>
+            </ul>
+          </ApiView>
+        </Card>
+      )}
     </div>
   )
 }

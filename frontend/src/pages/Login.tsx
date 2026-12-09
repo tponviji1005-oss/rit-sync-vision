@@ -1,20 +1,31 @@
 import { useState } from 'react'
+import type { FormEvent } from 'react'
+import { useAuth } from '../auth/AuthContext'
+import { errorMessage } from '../hooks/useApi'
 
 export default function Login() {
-  const [email, setEmail] = useState('')
+  const { login } = useAuth()
+  const [username, setUsername] = useState('')
   const [password, setPassword] = useState('')
   const [rememberMe, setRememberMe] = useState(true)
   const [message, setMessage] = useState('')
+  const [busy, setBusy] = useState(false)
 
-  function handleSubmit(event: React.FormEvent<HTMLFormElement>) {
+  async function handleSubmit(event: FormEvent<HTMLFormElement>) {
     event.preventDefault()
-
-    if (!email.trim() || !password.trim()) {
-      setMessage('Enter your email and password to continue.')
+    if (!username.trim() || !password) {
+      setMessage('Enter your username or email and your password.')
       return
     }
-
-    setMessage('Demo sign-in only. Backend authentication is not connected yet.')
+    setBusy(true)
+    setMessage('')
+    try {
+      await login(username.trim(), password, rememberMe)
+    } catch (err) {
+      setMessage(errorMessage(err))
+    } finally {
+      setBusy(false)
+    }
   }
 
   return (
@@ -25,18 +36,16 @@ export default function Login() {
             R
           </div>
           <h1 className="text-3xl font-semibold">RIT-Sync Vision</h1>
-          <p className="mt-2 text-sm text-gray-400">
-            Classroom Edge AI Attendance System
-          </p>
+          <p className="mt-2 text-sm text-gray-400">Classroom Edge AI Attendance System</p>
         </div>
 
         <form onSubmit={handleSubmit} className="space-y-5">
           <label className="block space-y-2">
-            <span className="text-sm text-gray-300">Email address</span>
+            <span className="text-sm text-gray-300">Username or email</span>
             <input
-              type="email"
-              value={email}
-              onChange={(event) => setEmail(event.target.value)}
+              autoComplete="username"
+              value={username}
+              onChange={(event) => setUsername(event.target.value)}
               placeholder="teacher@rit.ac.in"
               className="w-full rounded-lg border border-white/10 bg-[#0d0d0f] px-4 py-3 text-white placeholder:text-gray-600"
             />
@@ -46,6 +55,7 @@ export default function Login() {
             <span className="text-sm text-gray-300">Password</span>
             <input
               type="password"
+              autoComplete="current-password"
               value={password}
               onChange={(event) => setPassword(event.target.value)}
               placeholder="Enter your password"
@@ -60,25 +70,26 @@ export default function Login() {
               onChange={(event) => setRememberMe(event.target.checked)}
               className="size-4 accent-[#cd202c]"
             />
-            Remember me
+            Remember me on this device
           </label>
 
           <button
             type="submit"
-            className="w-full rounded-lg bg-[#cd202c] px-4 py-3 font-medium text-white hover:bg-red-700"
+            disabled={busy}
+            className="w-full rounded-lg bg-[#cd202c] px-4 py-3 font-medium text-white hover:bg-red-700 disabled:opacity-50"
           >
-            Sign in
+            {busy ? 'Signing in…' : 'Sign in'}
           </button>
 
           {message && (
-            <p className="rounded-lg border border-white/10 bg-black/20 p-3 text-sm text-gray-300" role="status">
+            <p className="rounded-lg border border-red-500/30 bg-red-500/10 p-3 text-sm text-red-200" role="alert">
               {message}
             </p>
           )}
         </form>
 
         <p className="mt-6 text-center text-xs text-gray-500">
-          Preview only. Authentication is not connected to the backend.
+          Accounts are created by an administrator.
         </p>
       </section>
     </main>

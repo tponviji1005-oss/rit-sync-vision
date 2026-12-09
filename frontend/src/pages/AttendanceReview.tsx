@@ -1,115 +1,210 @@
 import { useState } from 'react'
+import {
+  ApiView, Card, Field, Modal, Notice, PageHeader, Stat, StatusBadge, inputClass, primaryButton, secondaryButton, smallButton,
+} from '../components/ui/kit'
+import { errorMessage, useApi } from '../hooks/useApi'
+import { api } from '../services/endpoints'
+import type { AttendanceRecord } from '../services/types'
 
-type ReviewStatus = 'Needs review' | 'Present' | 'Not observed'
+type Decision = 'PRESENT' | 'ABSENT'
 
-const startingRows = [
-  { id: 'STU-001', name: 'Demo Student 001', confidence: '98%', status: 'Needs review' as ReviewStatus },
-  { id: 'STU-002', name: 'Demo Student 002', confidence: '91%', status: 'Needs review' as ReviewStatus },
-  { id: 'STU-003', name: 'Demo Student 003', confidence: '—', status: 'Not observed' as ReviewStatus },
-]
+export default function AttendanceReview({ initialSession }: { initialSession?: string }) {
+  const sessions = useApi(() => api.sessions.list())
+  const students = useApi(() => api.students.list())
+  const [sessionId, setSessionId] = useState(initialSession ?? '')
+  const summary = useApi(
+    () => (sessionId ? api.attendance.session(sessionId) : Promise.resolve(null)),
+    [sessionId],
+  )
+  const [decisions, setDecisions] = useState<Record<string, Decision>>({})
+  const [notice, setNotice] = useState<{ tone: 'good' | 'bad'; text: string } | null>(null)
+  const [busy, setBusy] = useState(false)
+  const [correcting, setCorrecting] = useState<{ record: AttendanceRecord; status: Decision; notes: string } | null>(null)
 
-export default function AttendanceReview() {
-  const [rows, setRows] = useState(startingRows)
-  const [finalized, setFinalized] = useState(false)
+  const names = Object.fromEntries((students.data ?? []).map((s) => [s.student_id, `${s.first_name} ${s.last_name}`]))
+  const records = summary.data?.records ?? []
+  const pending = records.filter((r) => !r.is_finalized)
+  const decidedCount = pending.filter((r) => decisions[r.student_institutional_id]).length
 
-  function setStatus(id: string, status: ReviewStatus) {
-    setRows((current) =>
-      current.map((row) => (row.id === id ? { ...row, status } : row)),
-    )
-    setFinalized(false)
+  function acceptCandidates() {
+    const next = { ...decisions }
+    for (const r of pending) if (r.status === 'PRESENT_CANDIDATE') next[r.student_institutional_id] = 'PRESENT'
+    setDecisions(next)
   }
 
-  const needsReview = rows.filter((row) => row.status === 'Needs review').length
+  async function finalize() {
+    const list = pending
+      .filter((r) => decisions[r.student_institutional_id])
+      .map((r) => ({ student_id: r.student_institutional_id, status: decisions[r.student_institutional_id] }))
+    if (list.length === 0) return
+    setBusy(true)
+    try {
+      await api.attendance.finalize(sessionId, list)
+      setNotice({ tone: 'good', text: `${list.length} record(s) finalized.` })
+      setDecisions({})
+      summary.reload()
+    } catch (err) {
+      setNotice({ tone: 'bad', text: errorMessage(err) })
+    } finally {
+      setBusy(false)
+    }
+  }
+
+  async function saveCorrection() {
+    if (!correcting) return
+    setBusy(true)
+    try {
+      await api.attendance.correct(correcting.record.id, correcting.status, correcting.notes)
+      setNotice({ tone: 'good', text: 'Record corrected and logged in the audit trail.' })
+      setCorrecting(null)
+      summary.reload()
+    } catch (err) {
+      setNotice({ tone: 'bad', text: errorMessage(err) })
+    } finally {
+      setBusy(false)
+    }
+  }
+
+  const decisionButton = (r: AttendanceRecord, value: Decision) => {
+    const chosen = decisions[r.student_institutional_id] === value
+    const tone = value === 'PRESENT'
+      ? chosen ? 'bg-green-600 text-white' : 'bg-green-500/15 text-green-300 hover:bg-green-500/25'
+      : chosen ? 'bg-red-600 text-white' : 'bg-red-500/10 text-red-300 hover:bg-red-500/20'
+    return (
+      <button type="button" aria-pressed={chosen} className={`rounded-md px-3 py-2 text-xs ${tone}`}
+        onClick={() => setDecisions({ ...decisions, [r.student_institutional_id]: value })}>
+        {value === 'PRESENT' ? 'Present' : 'Absent'}
+      </button>
+    )
+  }
 
   return (
     <div className="space-y-6">
-      <header>
-        <p className="text-sm text-gray-400">Teacher confirmation</p>
-        <h1 className="mt-1 text-3xl font-semibold">Attendance Review</h1>
-        <p className="mt-2 text-gray-400">
-          Review the sample results before finalizing this session.
-        </p>
-      </header>
+      <PageHeader eyebrow="Teacher confirmation" title="Attendance Review"
+        subtitle="AI results are proposals. You decide and finalize every record." />
 
-      <section className="flex flex-wrap items-center justify-between gap-4 rounded-xl border border-white/10 bg-[#18181b] p-5">
-        <div>
-          <p className="font-medium">CSE - A · Sample session</p>
-          <p className="mt-1 text-sm text-gray-400">
-            {needsReview} record{needsReview === 1 ? '' : 's'} need review
-          </p>
+      <Card>
+        <div className="flex flex-wrap items-end gap-4 p-5">
+          <div className="min-w-72">
+            <Field label="Session" htmlFor="review-session">
+              <select id="review-session" className={inputClass} value={sessionId} onChange={(e) => {
+                setSessionId(e.target.value)
+                setDecisions({})
+                setNotice(null)
+              }}>
+                <option value="">Choose a session…</option>
+                {(sessions.data ?? []).map((s) => (
+                  <option key={s.session_id} value={s.session_id}>
+                    {s.session_id} · {new Date(s.start_time).toLocaleString()} · {s.status}
+                  </option>
+                ))}
+              </select>
+            </Field>
+          </div>
+          {sessionId && (
+            <button type="button" className={secondaryButton} onClick={summary.reload}>Refresh</button>
+          )}
         </div>
-        <span className="rounded-full bg-amber-400/10 px-3 py-1 text-sm text-amber-300">
-          Teacher review required
-        </span>
-      </section>
+      </Card>
 
-      <section className="overflow-hidden rounded-xl border border-white/10 bg-[#18181b]">
-        <div className="overflow-x-auto">
-          <table className="w-full min-w-[720px] text-left text-sm">
-            <thead className="bg-white/5 text-gray-300">
-              <tr>
-                <th className="px-5 py-4">Student ID</th>
-                <th className="px-5 py-4">Student</th>
-                <th className="px-5 py-4">Sample confidence</th>
-                <th className="px-5 py-4">Status</th>
-                <th className="px-5 py-4">Teacher action</th>
-              </tr>
-            </thead>
-            <tbody>
-              {rows.map((row) => (
-                <tr key={row.id} className="border-t border-white/10">
-                  <td className="px-5 py-4">{row.id}</td>
-                  <td className="px-5 py-4 font-medium">{row.name}</td>
-                  <td className="px-5 py-4">{row.confidence}</td>
-                  <td className="px-5 py-4">
-                    <span className="rounded-full bg-white/10 px-3 py-1 text-xs">
-                      {row.status}
-                    </span>
-                  </td>
-                  <td className="px-5 py-4">
-                    <div className="flex gap-2">
-                      <button
-                        type="button"
-                        onClick={() => setStatus(row.id, 'Present')}
-                        className="rounded-md bg-green-500/15 px-3 py-2 text-xs text-green-300 hover:bg-green-500/25"
-                      >
-                        Mark present
-                      </button>
-                      <button
-                        type="button"
-                        onClick={() => setStatus(row.id, 'Not observed')}
-                        className="rounded-md bg-white/10 px-3 py-2 text-xs text-gray-300 hover:bg-white/20"
-                      >
-                        Not observed
-                      </button>
-                    </div>
-                  </td>
-                </tr>
-              ))}
-            </tbody>
-          </table>
-        </div>
+      {notice && <Notice tone={notice.tone}>{notice.text}</Notice>}
 
-        <div className="flex flex-wrap items-center justify-between gap-4 border-t border-white/10 p-5">
-          <p className="text-sm text-gray-500">
-            Sample preview only. “Not observed” does not mean absent.
-          </p>
-          <button
-            type="button"
-            onClick={() => setFinalized(true)}
-            disabled={needsReview > 0}
-            className="rounded-lg bg-[#cd202c] px-5 py-3 font-medium text-white hover:bg-red-700 disabled:cursor-not-allowed disabled:opacity-40"
-          >
-            Finalize attendance
-          </button>
-        </div>
+      {sessionId && (
+        <ApiView loading={summary.loading && !summary.data} error={summary.error} onRetry={summary.reload}
+          empty={records.length === 0} emptyMessage="No students on the roster.">
+          {summary.data && (
+            <>
+              <section className="grid gap-4 sm:grid-cols-2 xl:grid-cols-5">
+                <Stat label="Present candidates" value={summary.data.present_candidates} tone="good" />
+                <Stat label="Needs review" value={summary.data.needs_review} tone="warn" />
+                <Stat label="Not observed" value={summary.data.not_observed} tone="muted" />
+                <Stat label="Finalized present" value={summary.data.finalized_present} />
+                <Stat label="Finalized absent" value={summary.data.finalized_absent} />
+              </section>
 
-        {finalized && (
-          <p className="border-t border-green-500/20 bg-green-500/10 px-5 py-4 text-sm text-green-300" role="status">
-            Preview finalized. No attendance data was sent or saved.
-          </p>
-        )}
-      </section>
+              <Card
+                title="Records"
+                subtitle={`${pending.length} awaiting your decision`}
+                actions={
+                  <button type="button" className={secondaryButton} onClick={acceptCandidates}
+                    disabled={!pending.some((r) => r.status === 'PRESENT_CANDIDATE')}>
+                    Mark all present candidates as present
+                  </button>
+                }
+              >
+                <div className="overflow-x-auto">
+                  <table className="w-full min-w-[820px] text-left text-sm">
+                    <thead className="bg-white/5 text-gray-300">
+                      <tr>
+                        <th className="px-5 py-4">Student ID</th>
+                        <th className="px-5 py-4">Student</th>
+                        <th className="px-5 py-4">AI confidence</th>
+                        <th className="px-5 py-4">Status</th>
+                        <th className="px-5 py-4">Your decision</th>
+                      </tr>
+                    </thead>
+                    <tbody>
+                      {records.map((r) => (
+                        <tr key={r.student_institutional_id} className="border-t border-white/10">
+                          <td className="px-5 py-4">{r.student_institutional_id}</td>
+                          <td className="px-5 py-4 font-medium">{names[r.student_institutional_id] ?? '—'}</td>
+                          <td className="px-5 py-4">{r.confidence == null ? '—' : `${Math.round(r.confidence * 100)}%`}</td>
+                          <td className="px-5 py-4"><StatusBadge status={r.status} /></td>
+                          <td className="px-5 py-4">
+                            {r.is_finalized ? (
+                              <button type="button" className={smallButton} disabled={r.id === 0}
+                                onClick={() => setCorrecting({ record: r, status: r.status === 'PRESENT' ? 'ABSENT' : 'PRESENT', notes: '' })}>
+                                Correct…
+                              </button>
+                            ) : (
+                              <div className="flex gap-2">{decisionButton(r, 'PRESENT')}{decisionButton(r, 'ABSENT')}</div>
+                            )}
+                          </td>
+                        </tr>
+                      ))}
+                    </tbody>
+                  </table>
+                </div>
+                <div className="flex flex-wrap items-center justify-between gap-4 border-t border-white/10 p-5">
+                  <p className="text-sm text-gray-500">
+                    “Not observed” means the camera had no evidence; it is not an absence until you decide.
+                  </p>
+                  <button type="button" className={primaryButton} disabled={busy || decidedCount === 0}
+                    onClick={() => void finalize()}>
+                    Finalize {decidedCount || ''} record{decidedCount === 1 ? '' : 's'}
+                  </button>
+                </div>
+              </Card>
+            </>
+          )}
+        </ApiView>
+      )}
+
+      {correcting && (
+        <Modal title="Correct a finalized record" subtitle={`${correcting.record.student_institutional_id} · the change is audited`}
+          onClose={() => setCorrecting(null)}>
+          <div className="space-y-4">
+            <Field label="New status" htmlFor="correct-status">
+              <select id="correct-status" className={inputClass} value={correcting.status}
+                onChange={(e) => setCorrecting({ ...correcting, status: e.target.value as Decision })}>
+                <option value="PRESENT">Present</option>
+                <option value="ABSENT">Absent</option>
+              </select>
+            </Field>
+            <Field label="Reason (required)" htmlFor="correct-notes">
+              <input id="correct-notes" className={inputClass} value={correcting.notes}
+                onChange={(e) => setCorrecting({ ...correcting, notes: e.target.value })} />
+            </Field>
+            <div className="flex justify-end gap-3">
+              <button type="button" className={secondaryButton} onClick={() => setCorrecting(null)}>Cancel</button>
+              <button type="button" className={primaryButton} disabled={busy || !correcting.notes.trim()}
+                onClick={() => void saveCorrection()}>
+                Save correction
+              </button>
+            </div>
+          </div>
+        </Modal>
+      )}
     </div>
   )
 }

@@ -1,347 +1,273 @@
 import { useState } from 'react'
 import type { FormEvent } from 'react'
+import { useAuth } from '../auth/AuthContext'
+import {
+  ApiView, Card, Field, Modal, Notice, PageHeader, dangerButton, inputClass, primaryButton, secondaryButton, smallButton,
+} from '../components/ui/kit'
+import { errorMessage, useApi } from '../hooks/useApi'
+import { api } from '../services/endpoints'
+import type { Classroom, Subject } from '../services/types'
 
-type ClassRow = {
-  name: string
-  department: string
-  year: string
-  subjects: string[]
-  students: number
-}
+type RoomForm = { room_number: string; name: string; capacity: string; camera_stream_url: string }
+type SubjectForm = { subject_code: string; name: string; department: string; description: string }
 
-const startingClasses: ClassRow[] = [
-  {
-    name: 'CSE - A',
-    department: 'CSE',
-    year: 'II / III',
-    subjects: ['AI', 'DBMS', 'OS', 'Maths', 'Networks'],
-    students: 62,
-  },
-  {
-    name: 'CSE - B',
-    department: 'CSE',
-    year: 'II / III',
-    subjects: ['AI', 'DBMS', 'OS', 'Maths', 'Networks'],
-    students: 61,
-  },
-  {
-    name: 'CSE - F',
-    department: 'CSE',
-    year: 'II / III',
-    subjects: ['AI', 'DBMS', 'OS', 'Maths', 'Networks'],
-    students: 62,
-  },
-]
-
-const emptyForm = {
-  name: '',
-  department: '',
-  year: '',
-  subjects: '',
-  students: '',
-}
-
-const inputClass =
-  'w-full rounded-lg border border-white/10 bg-[#0d0d0f] px-3 py-2 text-sm text-white outline-none focus:border-[#cd202c]'
+const emptyRoom: RoomForm = { room_number: '', name: '', capacity: '60', camera_stream_url: '' }
+const emptySubject: SubjectForm = { subject_code: '', name: '', department: '', description: '' }
 
 export default function Classes() {
-  const [classes, setClasses] = useState(startingClasses)
+  const { user } = useAuth()
+  const isAdmin = user?.role === 'admin'
+  const rooms = useApi(() => api.classrooms.list())
+  const subjects = useApi(() => api.subjects.list())
   const [search, setSearch] = useState('')
-  const [showForm, setShowForm] = useState(false)
-  const [editingName, setEditingName] = useState<string | null>(null)
-  const [notice, setNotice] = useState('')
-  const [form, setForm] = useState(emptyForm)
+  const [notice, setNotice] = useState<{ tone: 'good' | 'bad'; text: string } | null>(null)
+  const [roomEdit, setRoomEdit] = useState<{ id: number | null; form: RoomForm } | null>(null)
+  const [subjectEdit, setSubjectEdit] = useState<{ id: number | null; form: SubjectForm } | null>(null)
+  const [busy, setBusy] = useState(false)
 
-  const filteredClasses = classes.filter((classItem) =>
-    `${classItem.name} ${classItem.department} ${classItem.year} ${classItem.subjects.join(' ')}`
-      .toLowerCase()
-      .includes(search.toLowerCase()),
+  const q = search.toLowerCase()
+  const roomRows = (rooms.data ?? []).filter((r) => `${r.room_number} ${r.name}`.toLowerCase().includes(q))
+  const subjectRows = (subjects.data ?? []).filter((s) =>
+    `${s.subject_code} ${s.name} ${s.department ?? ''}`.toLowerCase().includes(q),
   )
 
-  function openAddForm() {
-    setEditingName(null)
-    setForm(emptyForm)
-    setNotice('')
-    setShowForm(true)
-  }
-
-  function openEditForm(classItem: ClassRow) {
-    setEditingName(classItem.name)
-    setForm({
-      name: classItem.name,
-      department: classItem.department,
-      year: classItem.year,
-      subjects: classItem.subjects.join(', '),
-      students: String(classItem.students),
-    })
-    setNotice('')
-    setShowForm(true)
-  }
-
-  function saveClass(event: FormEvent<HTMLFormElement>) {
-    event.preventDefault()
-
-    const newClass: ClassRow = {
-      name: form.name.trim(),
-      department: form.department.trim(),
-      year: form.year.trim(),
-      subjects: form.subjects
-        .split(',')
-        .map((subject) => subject.trim())
-        .filter(Boolean),
-      students: Number(form.students) || 0,
+  async function run(action: () => Promise<unknown>, ok: string, after: () => void) {
+    setBusy(true)
+    try {
+      await action()
+      setNotice({ tone: 'good', text: ok })
+      after()
+      return true
+    } catch (err) {
+      setNotice({ tone: 'bad', text: errorMessage(err) })
+      return false
+    } finally {
+      setBusy(false)
     }
+  }
 
-    const duplicate = classes.some(
-      (classItem) =>
-        classItem.name.toLowerCase() === newClass.name.toLowerCase() &&
-        classItem.name !== editingName,
+  async function saveRoom(e: FormEvent) {
+    e.preventDefault()
+    if (!roomEdit) return
+    const f = roomEdit.form
+    const body: Partial<Classroom> = {
+      room_number: f.room_number.trim(),
+      name: f.name.trim(),
+      capacity: Number(f.capacity) || null,
+      camera_stream_url: f.camera_stream_url.trim() || null,
+    }
+    const done = await run(
+      () => (roomEdit.id ? api.classrooms.update(roomEdit.id, body) : api.classrooms.create(body)),
+      roomEdit.id ? 'Classroom updated.' : 'Classroom added.',
+      rooms.reload,
     )
-
-    if (duplicate) {
-      setNotice('A class with that name already exists in this preview.')
-      return
-    }
-
-    if (editingName) {
-      setClasses((current) =>
-        current.map((classItem) =>
-          classItem.name === editingName ? newClass : classItem,
-        ),
-      )
-      setNotice('Class updated in this preview only. It has not been saved.')
-    } else {
-      setClasses((current) => [newClass, ...current])
-      setNotice('Class added in this preview only. It has not been saved.')
-    }
-
-    setForm(emptyForm)
-    setEditingName(null)
-    setShowForm(false)
+    if (done) setRoomEdit(null)
   }
 
-  function deleteClass(name: string) {
-    if (!window.confirm(`Remove ${name} from this preview?`)) return
-
-    setClasses((current) =>
-      current.filter((classItem) => classItem.name !== name),
+  async function saveSubject(e: FormEvent) {
+    e.preventDefault()
+    if (!subjectEdit) return
+    const f = subjectEdit.form
+    const body: Partial<Subject> = {
+      subject_code: f.subject_code.trim(),
+      name: f.name.trim(),
+      department: f.department.trim() || null,
+      description: f.description.trim() || null,
+    }
+    const done = await run(
+      () => (subjectEdit.id ? api.subjects.update(subjectEdit.id, body) : api.subjects.create(body)),
+      subjectEdit.id ? 'Subject updated.' : 'Subject added.',
+      subjects.reload,
     )
-    setNotice('Class removed from this preview only. It has not been saved.')
+    if (done) setSubjectEdit(null)
   }
 
   return (
     <div className="space-y-6">
-      <header className="flex flex-wrap items-start justify-between gap-4">
-        <div>
-          <p className="text-sm text-gray-400">Academic setup</p>
-          <h2 className="mt-1 text-2xl font-semibold">Classes &amp; Subjects</h2>
-          <p className="mt-1 text-sm text-gray-400">
-            Preview of class and subject mappings
-          </p>
-        </div>
-        <span className="rounded-full border border-amber-500/40 bg-amber-500/10 px-3 py-1 text-xs text-amber-200">
-          Preview only · not saved
-        </span>
-      </header>
+      <PageHeader
+        eyebrow="Academic setup"
+        title="Classrooms & Subjects"
+        subtitle="Rooms with their cameras, and the subjects taught in them"
+        aside={
+          <input
+            value={search}
+            onChange={(e) => setSearch(e.target.value)}
+            placeholder="Search…"
+            aria-label="Search classrooms and subjects"
+            className={`${inputClass} sm:w-64`}
+          />
+        }
+      />
 
-      <section className="overflow-hidden rounded-xl border border-white/10 bg-[#18181b]">
-        <div className="flex flex-wrap items-center justify-between gap-4 border-b border-white/10 p-5">
-          <h3 className="font-semibold">Class list</h3>
-          <div className="flex w-full flex-wrap gap-3 sm:w-auto">
-            <input
-              value={search}
-              onChange={(event) => setSearch(event.target.value)}
-              placeholder="Search classes..."
-              aria-label="Search classes"
-              className={`${inputClass} sm:w-64`}
-            />
-            <button
-              type="button"
-              onClick={openAddForm}
-              className="rounded-lg bg-[#cd202c] px-4 py-2 text-sm font-semibold text-white hover:bg-red-700"
-            >
-              + Add Class
+      {notice && <Notice tone={notice.tone}>{notice.text}</Notice>}
+      {!isAdmin && <Notice>Only administrators can add, edit or remove classrooms and subjects.</Notice>}
+
+      <Card
+        title="Classrooms"
+        actions={
+          isAdmin && (
+            <button type="button" className={primaryButton} onClick={() => setRoomEdit({ id: null, form: emptyRoom })}>
+              + Add classroom
             </button>
-          </div>
-        </div>
-
-        <div className="overflow-x-auto">
-          <table className="w-full min-w-[820px] text-left text-sm">
-            <thead className="bg-white/5 text-gray-400">
-              <tr>
-                <th className="px-5 py-3 font-medium">Class</th>
-                <th className="px-5 py-3 font-medium">Department</th>
-                <th className="px-5 py-3 font-medium">Year / Semester</th>
-                <th className="px-5 py-3 font-medium">Subjects</th>
-                <th className="px-5 py-3 font-medium">Students</th>
-                <th className="px-5 py-3 font-medium">Actions</th>
-              </tr>
-            </thead>
-            <tbody className="divide-y divide-white/10">
-              {filteredClasses.map((classItem) => (
-                <tr key={classItem.name} className="text-gray-200">
-                  <td className="px-5 py-4 font-medium">{classItem.name}</td>
-                  <td className="px-5 py-4">{classItem.department}</td>
-                  <td className="px-5 py-4">{classItem.year}</td>
-                  <td
-                    className="px-5 py-4"
-                    title={classItem.subjects.join(', ') || 'No subjects'}
-                  >
-                    {classItem.subjects.length}
-                  </td>
-                  <td className="px-5 py-4">{classItem.students}</td>
-                  <td className="px-5 py-4">
-                    <div className="flex gap-2">
-                      <button
-                        type="button"
-                        onClick={() => openEditForm(classItem)}
-                        className="rounded-md border border-white/10 px-3 py-1 text-xs hover:bg-white/10"
-                      >
-                        Edit
-                      </button>
-                      <button
-                        type="button"
-                        onClick={() => deleteClass(classItem.name)}
-                        className="rounded-md border border-red-500/30 px-3 py-1 text-xs text-red-200 hover:bg-red-500/10"
-                      >
-                        Delete
-                      </button>
-                    </div>
-                  </td>
-                </tr>
-              ))}
-              {filteredClasses.length === 0 && (
+          )
+        }
+      >
+        <ApiView loading={rooms.loading && !rooms.data} error={rooms.error} onRetry={rooms.reload}
+          empty={roomRows.length === 0} emptyMessage={search ? 'No matching classrooms.' : 'No classrooms yet.'}>
+          <div className="overflow-x-auto">
+            <table className="w-full min-w-[720px] text-left text-sm">
+              <thead className="bg-white/5 text-gray-400">
                 <tr>
-                  <td colSpan={6} className="px-5 py-8 text-center text-gray-400">
-                    No matching classes.
-                  </td>
+                  <th className="px-5 py-3 font-medium">Room</th>
+                  <th className="px-5 py-3 font-medium">Name</th>
+                  <th className="px-5 py-3 font-medium">Capacity</th>
+                  <th className="px-5 py-3 font-medium">Camera</th>
+                  {isAdmin && <th className="px-5 py-3 font-medium">Actions</th>}
                 </tr>
-              )}
-            </tbody>
-          </table>
-        </div>
+              </thead>
+              <tbody className="divide-y divide-white/10">
+                {roomRows.map((r) => (
+                  <tr key={r.id} className="text-gray-200">
+                    <td className="px-5 py-4 font-medium">{r.room_number}</td>
+                    <td className="px-5 py-4">{r.name}</td>
+                    <td className="px-5 py-4">{r.capacity ?? '—'}</td>
+                    <td className="px-5 py-4 text-gray-400">{r.camera_stream_url ? 'Configured' : 'Default camera'}</td>
+                    {isAdmin && (
+                      <td className="px-5 py-4">
+                        <div className="flex gap-2">
+                          <button type="button" className={smallButton} onClick={() => setRoomEdit({
+                            id: r.id,
+                            form: {
+                              room_number: r.room_number, name: r.name, capacity: String(r.capacity ?? ''),
+                              camera_stream_url: r.camera_stream_url ?? '',
+                            },
+                          })}>Edit</button>
+                          <button type="button" className={dangerButton} disabled={busy} onClick={() => {
+                            if (window.confirm(`Remove classroom ${r.room_number}?`)) {
+                              void run(() => api.classrooms.remove(r.id), 'Classroom removed.', rooms.reload)
+                            }
+                          }}>Delete</button>
+                        </div>
+                      </td>
+                    )}
+                  </tr>
+                ))}
+              </tbody>
+            </table>
+          </div>
+        </ApiView>
+      </Card>
 
-        {notice && (
-          <p role="status" className="border-t border-white/10 px-5 py-3 text-sm text-amber-200">
-            {notice}
-          </p>
-        )}
+      <Card
+        title="Subjects"
+        actions={
+          isAdmin && (
+            <button type="button" className={primaryButton} onClick={() => setSubjectEdit({ id: null, form: emptySubject })}>
+              + Add subject
+            </button>
+          )
+        }
+      >
+        <ApiView loading={subjects.loading && !subjects.data} error={subjects.error} onRetry={subjects.reload}
+          empty={subjectRows.length === 0} emptyMessage={search ? 'No matching subjects.' : 'No subjects yet.'}>
+          <div className="overflow-x-auto">
+            <table className="w-full min-w-[720px] text-left text-sm">
+              <thead className="bg-white/5 text-gray-400">
+                <tr>
+                  <th className="px-5 py-3 font-medium">Code</th>
+                  <th className="px-5 py-3 font-medium">Name</th>
+                  <th className="px-5 py-3 font-medium">Department</th>
+                  {isAdmin && <th className="px-5 py-3 font-medium">Actions</th>}
+                </tr>
+              </thead>
+              <tbody className="divide-y divide-white/10">
+                {subjectRows.map((s) => (
+                  <tr key={s.id} className="text-gray-200">
+                    <td className="px-5 py-4 font-medium">{s.subject_code}</td>
+                    <td className="px-5 py-4">{s.name}</td>
+                    <td className="px-5 py-4">{s.department ?? '—'}</td>
+                    {isAdmin && (
+                      <td className="px-5 py-4">
+                        <div className="flex gap-2">
+                          <button type="button" className={smallButton} onClick={() => setSubjectEdit({
+                            id: s.id,
+                            form: {
+                              subject_code: s.subject_code, name: s.name, department: s.department ?? '',
+                              description: s.description ?? '',
+                            },
+                          })}>Edit</button>
+                          <button type="button" className={dangerButton} disabled={busy} onClick={() => {
+                            if (window.confirm(`Remove subject ${s.subject_code}?`)) {
+                              void run(() => api.subjects.remove(s.id), 'Subject removed.', subjects.reload)
+                            }
+                          }}>Delete</button>
+                        </div>
+                      </td>
+                    )}
+                  </tr>
+                ))}
+              </tbody>
+            </table>
+          </div>
+        </ApiView>
+      </Card>
 
-        <p className="border-t border-white/10 px-5 py-3 text-xs text-gray-500">
-          Changes here are examples held in this page preview only.
-        </p>
-      </section>
+      {roomEdit && (
+        <Modal title={roomEdit.id ? 'Edit classroom' : 'Add a classroom'} onClose={() => setRoomEdit(null)}>
+          <form onSubmit={saveRoom} className="space-y-4">
+            <div className="grid gap-4 sm:grid-cols-2">
+              <Field label="Room number" htmlFor="room-number">
+                <input id="room-number" required className={inputClass} value={roomEdit.form.room_number}
+                  onChange={(e) => setRoomEdit({ ...roomEdit, form: { ...roomEdit.form, room_number: e.target.value } })} />
+              </Field>
+              <Field label="Capacity" htmlFor="room-capacity">
+                <input id="room-capacity" type="number" min="1" className={inputClass} value={roomEdit.form.capacity}
+                  onChange={(e) => setRoomEdit({ ...roomEdit, form: { ...roomEdit.form, capacity: e.target.value } })} />
+              </Field>
+            </div>
+            <Field label="Name" htmlFor="room-name">
+              <input id="room-name" required className={inputClass} value={roomEdit.form.name}
+                onChange={(e) => setRoomEdit({ ...roomEdit, form: { ...roomEdit.form, name: e.target.value } })} />
+            </Field>
+            <Field label="Camera stream URL (optional, e.g. rtsp://…)" htmlFor="room-camera">
+              <input id="room-camera" className={inputClass} value={roomEdit.form.camera_stream_url}
+                onChange={(e) => setRoomEdit({ ...roomEdit, form: { ...roomEdit.form, camera_stream_url: e.target.value } })} />
+            </Field>
+            <div className="flex justify-end gap-3 pt-2">
+              <button type="button" className={secondaryButton} onClick={() => setRoomEdit(null)}>Cancel</button>
+              <button type="submit" className={primaryButton} disabled={busy}>Save</button>
+            </div>
+          </form>
+        </Modal>
+      )}
 
-      {showForm && (
-        <div className="fixed inset-0 z-10 grid place-items-center bg-black/70 p-4">
-          <section
-            role="dialog"
-            aria-modal="true"
-            aria-labelledby="class-form-title"
-            className="w-full max-w-lg rounded-xl border border-white/10 bg-[#18181b] p-6"
-          >
-            <h3 id="class-form-title" className="text-lg font-semibold">
-              {editingName ? 'Edit class' : 'Add a class'}
-            </h3>
-            <p className="mt-1 text-sm text-gray-400">
-              Preview form · information is not saved
-            </p>
-
-            <form onSubmit={saveClass} className="mt-5 space-y-4">
-              <div>
-                <label htmlFor="class-name" className="mb-1 block text-sm text-gray-300">
-                  Class name
-                </label>
-                <input
-                  id="class-name"
-                  required
-                  value={form.name}
-                  onChange={(event) => setForm({ ...form, name: event.target.value })}
-                  placeholder="e.g. CSE - D"
-                  className={inputClass}
-                />
-              </div>
-
-              <div className="grid gap-4 sm:grid-cols-2">
-                <div>
-                  <label htmlFor="department" className="mb-1 block text-sm text-gray-300">
-                    Department
-                  </label>
-                  <input
-                    id="department"
-                    required
-                    value={form.department}
-                    onChange={(event) => setForm({ ...form, department: event.target.value })}
-                    placeholder="e.g. CSE"
-                    className={inputClass}
-                  />
-                </div>
-                <div>
-                  <label htmlFor="year" className="mb-1 block text-sm text-gray-300">
-                    Year / semester
-                  </label>
-                  <input
-                    id="year"
-                    required
-                    value={form.year}
-                    onChange={(event) => setForm({ ...form, year: event.target.value })}
-                    placeholder="e.g. II / III"
-                    className={inputClass}
-                  />
-                </div>
-              </div>
-
-              <div>
-                <label htmlFor="subjects" className="mb-1 block text-sm text-gray-300">
-                  Subjects, separated by commas
-                </label>
-                <input
-                  id="subjects"
-                  value={form.subjects}
-                  onChange={(event) => setForm({ ...form, subjects: event.target.value })}
-                  placeholder="e.g. AI, DBMS, OS"
-                  className={inputClass}
-                />
-              </div>
-
-              <div>
-                <label htmlFor="students" className="mb-1 block text-sm text-gray-300">
-                  Student count
-                </label>
-                <input
-                  id="students"
-                  type="number"
-                  min="0"
-                  value={form.students}
-                  onChange={(event) => setForm({ ...form, students: event.target.value })}
-                  placeholder="e.g. 60"
-                  className={inputClass}
-                />
-              </div>
-
-              {notice && <p role="alert" className="text-sm text-amber-200">{notice}</p>}
-
-              <div className="flex justify-end gap-3 pt-2">
-                <button
-                  type="button"
-                  onClick={() => {
-                    setShowForm(false)
-                    setNotice('')
-                  }}
-                  className="rounded-lg border border-white/10 px-4 py-2 text-sm text-gray-300"
-                >
-                  Cancel
-                </button>
-                <button
-                  type="submit"
-                  className="rounded-lg bg-[#cd202c] px-4 py-2 text-sm font-semibold text-white"
-                >
-                  {editingName ? 'Save preview changes' : 'Add to preview'}
-                </button>
-              </div>
-            </form>
-          </section>
-        </div>
+      {subjectEdit && (
+        <Modal title={subjectEdit.id ? 'Edit subject' : 'Add a subject'} onClose={() => setSubjectEdit(null)}>
+          <form onSubmit={saveSubject} className="space-y-4">
+            <div className="grid gap-4 sm:grid-cols-2">
+              <Field label="Subject code" htmlFor="subject-code">
+                <input id="subject-code" required className={inputClass} value={subjectEdit.form.subject_code}
+                  onChange={(e) => setSubjectEdit({ ...subjectEdit, form: { ...subjectEdit.form, subject_code: e.target.value } })} />
+              </Field>
+              <Field label="Department" htmlFor="subject-dept">
+                <input id="subject-dept" className={inputClass} value={subjectEdit.form.department}
+                  onChange={(e) => setSubjectEdit({ ...subjectEdit, form: { ...subjectEdit.form, department: e.target.value } })} />
+              </Field>
+            </div>
+            <Field label="Name" htmlFor="subject-name">
+              <input id="subject-name" required className={inputClass} value={subjectEdit.form.name}
+                onChange={(e) => setSubjectEdit({ ...subjectEdit, form: { ...subjectEdit.form, name: e.target.value } })} />
+            </Field>
+            <Field label="Description (optional)" htmlFor="subject-desc">
+              <input id="subject-desc" className={inputClass} value={subjectEdit.form.description}
+                onChange={(e) => setSubjectEdit({ ...subjectEdit, form: { ...subjectEdit.form, description: e.target.value } })} />
+            </Field>
+            <div className="flex justify-end gap-3 pt-2">
+              <button type="button" className={secondaryButton} onClick={() => setSubjectEdit(null)}>Cancel</button>
+              <button type="submit" className={primaryButton} disabled={busy}>Save</button>
+            </div>
+          </form>
+        </Modal>
       )}
     </div>
   )
