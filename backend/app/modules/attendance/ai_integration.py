@@ -244,6 +244,73 @@ class AIObservationIntegrationService:
 
         return AttendanceStatus.NEEDS_REVIEW.value
 
+    def ingest_ai_result(self, db: Any, session_obj: CaptureSession, result: Any) -> Dict[str, int]:
+        """
+        Store a full AIProcessingResult (from a backend-run capture) as attendance candidates.
+
+        The AI decision engine has already applied thresholds, margins and multi-frame
+        evidence, so its candidate states are used as they are:
+        - PRESENT_CANDIDATE -> PRESENT_CANDIDATE
+        - NEEDS_REVIEW      -> NEEDS_REVIEW
+        - NOT_OBSERVED      -> no record (shown as NOT_OBSERVED; never ABSENT)
+        Teacher-finalized records are never touched. An existing NEEDS_REVIEW may be
+        upgraded to PRESENT_CANDIDATE, never downgraded by a later run.
+        """
+        counts = {"present_candidates": 0, "needs_review": 0, "not_observed": 0, "skipped_finalized": 0, "unknown_student": 0}
+        existing = {r.student_id: r for r in self.attendance_repo.list_by_session(db, session_id=session_obj.id)}
+
+        for cand in getattr(result, "candidates", []) or []:
+            state = getattr(cand.candidate_state, "value", str(cand.candidate_state))
+            if state == AttendanceStatus.NOT_OBSERVED.value:
+                counts["not_observed"] += 1
+                continue
+            if state == AttendanceStatus.PRESENT_CANDIDATE.value:
+                proposed = AttendanceStatus.PRESENT_CANDIDATE.value
+            else:
+                proposed = AttendanceStatus.NEEDS_REVIEW.value
+
+            student = self.student_repo.get_by_student_id(db, student_id=cand.student_id)
+            if not student or not student.is_active:
+                counts["unknown_student"] += 1
+                continue
+
+            record = existing.get(student.id)
+            if record is not None and record.is_finalized:
+                counts["skipped_finalized"] += 1
+                continue
+
+            if record is None:
+                record = self.attendance_repo.create(
+                    db,
+                    record_data={
+                        "session_id": session_obj.id,
+                        "session_code": session_obj.session_id,
+                        "student_id": student.id,
+                        "student_institutional_id": student.student_id,
+                        "status": proposed,
+                        "is_finalized": False,
+                        "confidence": cand.confidence,
+                        "source": "AI_PROPOSAL",
+                    },
+                )
+            else:
+                new_status = record.status
+                if proposed == AttendanceStatus.PRESENT_CANDIDATE.value or record.status == AttendanceStatus.NOT_OBSERVED.value:
+                    new_status = proposed
+                record = self.attendance_repo.update(
+                    db,
+                    record=record,
+                    update_data={
+                        "status": new_status,
+                        "confidence": max(record.confidence or 0.0, cand.confidence),
+                        "source": "AI_PROPOSAL",
+                    },
+                )
+            existing[student.id] = record
+            key = "present_candidates" if record.status == AttendanceStatus.PRESENT_CANDIDATE.value else "needs_review"
+            counts[key] += 1
+        return counts
+
     def ingest_observations(
         self,
         db: Any,

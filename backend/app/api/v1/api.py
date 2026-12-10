@@ -11,6 +11,10 @@ from backend.app.modules.students.router import router as students_router
 from backend.app.modules.subjects.router import router as subjects_router
 from backend.app.modules.synchronization.router import router as sync_router
 from backend.app.modules.users.router import router as users_router
+from backend.app.modules.audit_logs.router import router as audit_router
+from backend.app.modules.camera.router import router as capture_router
+from backend.app.modules.face_registration.router import router as face_router
+from backend.app.modules.reports.router import router as reports_router
 
 api_router = APIRouter()
 
@@ -23,6 +27,10 @@ api_router.include_router(subjects_router)
 api_router.include_router(sessions_router)
 api_router.include_router(attendance_router)
 api_router.include_router(sync_router)
+api_router.include_router(face_router)
+api_router.include_router(capture_router)
+api_router.include_router(reports_router)
+api_router.include_router(audit_router)
 
 
 @api_router.get("/health", tags=["Health"])
