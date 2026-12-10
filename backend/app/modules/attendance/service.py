@@ -115,8 +115,11 @@ class AttendanceService:
         session_obj = session_service._check_and_expire(db, session_obj)
 
         # Retrieve all enrolled active students
+        from backend.app.modules.demo import scope
+
         all_students = self.student_repo.list_students(db, skip=0, limit=2000)
-        active_enrolled = [s for s in all_students if s.is_active]
+        # Demo sessions list only Demo students; real sessions never list them
+        active_enrolled = [s for s in scope.students_for_session(db, session_obj, all_students) if s.is_active]
 
         # Retrieve existing attendance records
         existing_records = self.repo.list_by_session(db, session_id=session_obj.id)

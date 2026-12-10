@@ -27,8 +27,14 @@ def list_students(
     db=Depends(get_db),
     current_user: User = Depends(get_current_user),
 ):
-    """List students with pagination. Accessible to Teachers and Admins."""
-    return student_service.list_students(db, skip=skip, limit=limit)
+    """List students with pagination. Accessible to Teachers and Admins.
+    Demo students (DEMO-...) are never listed here; the demo account sees only them."""
+    from backend.app.modules.demo import scope
+
+    students = student_service.list_students(db, skip=skip, limit=limit)
+    if scope.is_demo_user(current_user):
+        return [s for s in students if scope.is_demo_student_id(s.student_id)]
+    return scope.hide_demo_students(students)
 
 
 @router.post(

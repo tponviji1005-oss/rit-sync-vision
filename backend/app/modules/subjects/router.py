@@ -30,8 +30,14 @@ def list_subjects(
     db=Depends(get_db),
     current_user: User = Depends(get_current_user),
 ):
-    """List subjects with pagination. Accessible to Teachers and Admins."""
-    return subject_service.list_subjects(db, skip=skip, limit=limit)
+    """List subjects with pagination. Accessible to Teachers and Admins.
+    The Demo subject is never listed here; the demo account sees only it."""
+    from backend.app.modules.demo import scope
+
+    subjects = subject_service.list_subjects(db, skip=skip, limit=limit)
+    if scope.is_demo_user(current_user):
+        return [s for s in subjects if scope.is_demo_subject(s)]
+    return scope.hide_demo_subjects(subjects)
 
 
 @router.post(

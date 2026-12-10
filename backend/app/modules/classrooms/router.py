@@ -30,8 +30,14 @@ def list_classrooms(
     db=Depends(get_db),
     current_user: User = Depends(get_current_user),
 ):
-    """List classrooms with pagination. Accessible to Teachers and Admins."""
-    return classroom_service.list_classrooms(db, skip=skip, limit=limit)
+    """List classrooms with pagination. Accessible to Teachers and Admins.
+    The Demo classroom is never listed here; the demo account sees only it."""
+    from backend.app.modules.demo import scope
+
+    classrooms = classroom_service.list_classrooms(db, skip=skip, limit=limit)
+    if scope.is_demo_user(current_user):
+        return [c for c in classrooms if scope.is_demo_classroom(c)]
+    return scope.hide_demo_classrooms(classrooms)
 
 
 @router.post(

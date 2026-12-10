@@ -815,3 +815,20 @@ To avoid broken client calls, Rakesh should note that the following features are
 
 1. **User Modification & Deletion (`PUT /api/v1/users/{id}`, `DELETE /api/v1/users/{id}`)**:
    - Currently, user accounts can only be created (`POST`) and retrieved (`GET`). Updating and deleting user accounts via REST are not registered in the API router.
+
+## Demo dashboard (laptop camera)
+
+Only with `DEMO_MODE=true`; the API refuses to start with it when `APP_ENV=production`. Every endpoint answers 404 when the demo is off and 403 for any account other than `DEMO_USERNAME` or an admin. Full protocol notes are in `backend/app/modules/demo/router.py`.
+
+| Method | Path | What it does |
+|---|---|---|
+| GET | `/api/v1/demo/status` | Demo classroom and subject, Demo roster with enrollment status, the current run |
+| POST | `/api/v1/demo/students` | Add a person to the Demo roster (`DEMO-` student ID) |
+| POST | `/api/v1/demo/students/{student_id}/face` | Enroll from 1-5 webcam snapshots; form field `consent=true` is required |
+| DELETE | `/api/v1/demo/students/{student_id}` | Wipe the face template and remove the person |
+| POST | `/api/v1/demo/runs` | Open a real session with a signed permit in the Demo classroom (`duration_seconds` 30-120) |
+| GET | `/api/v1/demo/runs/{session_id}` | Capture status and live statistics |
+| POST | `/api/v1/demo/runs/{session_id}/stop` | Stop the capture early |
+| WS | `/api/v1/demo/runs/{session_id}/stream` | First text message `{"type":"start","token","permit_token"}`, then binary JPEG frames in; `frame`, `state` and `done` messages out. Closing mid-run ends the capture as `CAMERA_DISCONNECTED` |
+
+Review and finalize use the normal attendance endpoints. Demo people never appear in real sessions or in the student, classroom and subject lists.
