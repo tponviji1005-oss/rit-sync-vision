@@ -1,7 +1,7 @@
 # RIT-Sync Vision: Phase 1 AI Integration Report
 
 **Author:** Paul Bryton Raj (AI & System Lead)
-**Status:** AI engine feature-complete for software Phase 1. Evaluation and full-system integration are still pending.
+**Status:** Software Phase 1 integrated end to end and ready for hardware (see §6). Accuracy evaluation on consented data and on-device measurements are still pending.
 **Date:** 2026-11-18
 
 ---
@@ -80,3 +80,22 @@ The following changes affect Vijayalakshmi's backend and Rakesh's frontend:
 3. Frontend: display the states and reason codes defined in `shared/constants`.
 4. Live webcam demonstration with the team, and an end-to-end test through the teacher review and finalization flow.
 5. A PAD test by attack type (photo, screen replay), per `HARDWARE_READINESS.md` §4.
+
+---
+
+## 6. Integration status after the hardware-ready release (2026-12)
+
+| Deliverable | Status | Evidence |
+|---|---|---|
+| Backend-AI integration | Done | Background capture per session with progress, stop and permit checks (`backend/app/modules/camera`); results stored as candidates |
+| Enrollment over HTTP | Done | `POST /api/v1/students/{id}/face`, encrypted `face_templates`, revocation |
+| Frontend integration | Done | Every page on the real API; `scripts/ui_smoke_test.cjs` drives the full teacher flow |
+| Teacher review and finalization end to end | Done | `backend/tests/test_attendance_loop.py`, browser smoke test in CI |
+| Hardware readiness | Done (software) | HAL with USB/RTSP/CSI/file/synthetic/simulator drivers, capture light, contract tests (`docs/HARDWARE_INTEGRATION_GUIDE.md`) |
+| Offline edge operation | Done | Edge outbox and sync client, two-process round-trip test (`docs/EDGE_DEPLOYMENT.md`) |
+| Security hardening | Done | Production config checks, Alembic, login throttling, privacy audit in CI (`docs/SECURITY.md`) |
+| PAD test harness | Done (harness) | `scripts/pad_evaluation.py`; exposure not yet measured on real attacks |
+| Recognition accuracy | Pending | Needs a consented dataset: `scripts/evaluate_ai.py` |
+| On-device benchmarks | Pending | `scripts/benchmark_edge.py` on the chosen device |
+
+Detector note: before this release `face_detection_yunet_2023mar.onnx` was never in the repository (`*.onnx` is gitignored), so every install silently used the scikit-image LBP fallback. `scripts/download_models.py` now fetches YuNet as well.

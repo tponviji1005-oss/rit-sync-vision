@@ -11,7 +11,7 @@ The AI Engine processes input during a bounded capture window (30–120 seconds)
 
 ```mermaid
 flowchart TD
-    A["Camera Input (Webcam / Video)"] --> B["Face Detection (YuNet DNN, Haar/LBP fallback)"]
+    A["Camera Input via HAL (webcam, RTSP, CSI, file, simulator)"] --> B["Face Detection (YuNet DNN, Haar/LBP fallback)"]
     B --> C{"Quality Gate Check"}
     C -- "Fails Blur / Size / Lighting" --> D["Mark INSUFFICIENT_QUALITY + Reason Code"]
     C -- "Passes Quality" --> E["Face Tracklet Association (IoU & Temporal Matching)"]

@@ -783,6 +783,24 @@ The backend runs the AI capture in the background and stores the results as cand
 #### `GET /api/v1/audit-logs/?action=&entity_type=&entity_id=`
 - Newest first. Actions: `ATTENDANCE_FINALIZED`, `ATTENDANCE_CORRECTED`, `ATTENDANCE_MANUAL_ENTRY`, `FACE_ENROLLED`, `FACE_REVOKED`, `CAPTURE_STARTED`, `CAPTURE_STOP_REQUESTED`, `CAPTURE_FINISHED`. Entries never contain images, embeddings, tokens or passwords. **Auth:** Admin.
 
+### Section P: Hardware and Deployment
+
+#### `GET /api/v1/ai/hardware`
+- The configured capture device (`CAMERA_URI`) and its health, the capture indicator, and every available HAL driver. Stream credentials are redacted. **Auth:** Teacher or Admin.
+
+#### `GET /api/v1/edge/sync-status`
+- `run_mode`, `device_id`, server URL, outbox counts (`PENDING`, `SYNCED`, `CONFLICT`, `REJECTED`), items needing attention, last success and last error. **Auth:** Teacher or Admin.
+
+#### `POST /api/v1/edge/sync-now`
+- Deliver queued decisions immediately (edge devices only; `409` elsewhere). **Auth:** Admin.
+
+#### `POST /api/v1/sync/sessions`
+- Central server: register a session created on an edge device. Body: `{"session_id", "room_number", "subject_code", "teacher_username"?, "start_time"?, "device_id"?}`. `201` created, `200` already registered, `409` code reused for another class, `422` unknown classroom or subject. **Auth:** Teacher or Admin (edge devices use an admin service account).
+
+`GET /api/v1/health` also reports `run_mode`. On a central server (`RUN_MODE=server`), capture endpoints return `409`.
+
+`POST /api/v1/auth/login` returns `429` with `Retry-After` after repeated failures (`LOGIN_MAX_FAILURES` within `LOGIN_LOCKOUT_MINUTES`).
+
 ### First admin on a fresh install
 
 Creating users requires an admin, so a new database needs one of:
