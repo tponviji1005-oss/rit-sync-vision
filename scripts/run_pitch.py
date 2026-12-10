@@ -1,7 +1,8 @@
 """
 One command to show the real teacher app at a pitch: your laptop webcam, real people, real AI.
 
-    python scripts/run_pitch.py                 # start API + web app, open http://localhost:5173
+    python scripts/run_pitch.py                 # teacher portal on :5173, camera demo on :5174
+    python scripts/run_pitch.py --demo-port 0   # teacher portal only
     python scripts/run_pitch.py --reset         # start over with an empty pitch database (old one kept as a backup)
     python scripts/run_pitch.py --check         # start, check sign-in, AI and camera, then stop
     python scripts/run_pitch.py --api-port 8010 --ui-port 5180   # if 8000/5173 are busy
@@ -47,8 +48,16 @@ SUBJECT = {"subject_code": "CS301", "name": "Artificial Intelligence", "departme
 
 
 def port_free(port: int) -> bool:
-    with socket.socket(socket.AF_INET, socket.SOCK_STREAM) as s:
-        return s.connect_ex(("127.0.0.1", port)) != 0
+    """Nothing listening on the port, over IPv4 or IPv6 (Vite's "localhost" is often ::1 only)."""
+    for family, host in ((socket.AF_INET, "127.0.0.1"), (socket.AF_INET6, "::1")):
+        try:
+            with socket.socket(family, socket.SOCK_STREAM) as s:
+                s.settimeout(0.5)
+                if s.connect_ex((host, port)) == 0:
+                    return False
+        except OSError:
+            pass  # no IPv6 on this machine
+    return True
 
 
 def pitch_keys() -> dict:
@@ -132,16 +141,23 @@ def main() -> int:
     ap.add_argument("--check", action="store_true", help="start, check sign-in, AI and camera, then stop")
     ap.add_argument("--no-browser", action="store_true", help="do not open the web browser")
     ap.add_argument("--api-port", type=int, default=8000)
-    ap.add_argument("--ui-port", type=int, default=5173)
+    ap.add_argument("--ui-port", type=int, default=5173, help="teacher portal (default 5173)")
+    ap.add_argument("--demo-port", type=int, default=5174,
+                    help="camera demo on its own port, signed in separately (default 5174; 0 = off)")
     args = ap.parse_args()
 
     api, ui = f"http://127.0.0.1:{args.api_port}", f"http://localhost:{args.ui_port}"
-    busy = [p for p in (args.api_port, args.ui_port) if not port_free(p)]
+    demo_ui = f"http://localhost:{args.demo_port}" if args.demo_port else None
+    ports = [p for p in (args.api_port, args.ui_port, args.demo_port) if p]
+    busy = [p for p in ports if not port_free(p)]
     if busy:
-        step = next(s for s in range(10, 200, 10) if port_free(args.api_port + s) and port_free(args.ui_port + s))
-        print(f"Port {', '.join(map(str, busy))} is already in use (is run_demo.py or another copy running?).\n"
+        step = next(s for s in range(10, 200, 10) if all(port_free(p + s) for p in ports))
+        demo_arg = f" --demo-port {args.demo_port + step}" if args.demo_port else ""
+        which = f"Ports {', '.join(map(str, busy))} are" if len(busy) > 1 else f"Port {busy[0]} is"
+        print(f"{which} already in use (is run_demo.py or another copy running?).\n"
               f"Stop it with Ctrl+C in its window, or use free ports:\n"
-              f"  python scripts/run_pitch.py --api-port {args.api_port + step} --ui-port {args.ui_port + step}")
+              f"  python scripts/run_pitch.py --api-port {args.api_port + step} --ui-port {args.ui_port + step}"
+              f"{demo_arg}")
         return 1
 
     subprocess.run([sys.executable, str(ROOT / "scripts" / "download_models.py")], cwd=ROOT, check=True)
@@ -154,7 +170,7 @@ def main() -> int:
 
     env = {**os.environ, **pitch_keys(),
            "DATABASE_URL": f"sqlite:///{PITCH_DB.as_posix()}", "APP_ENV": "development", "DEBUG": "False",
-           "CAMERA_URI": "0", "CORS_ORIGINS": ui,
+           "CAMERA_URI": "0", "CORS_ORIGINS": ",".join(u for u in (ui, demo_ui) if u),
            "FIRST_ADMIN_USERNAME": ADMIN[0], "FIRST_ADMIN_PASSWORD": ADMIN[1],
            "FIRST_ADMIN_EMAIL": "admin@pitch.local",
            "DEMO_MODE": "true", "DEMO_USERNAME": DEMO[0], "DEMO_PASSWORD": DEMO[1]}
@@ -163,14 +179,23 @@ def main() -> int:
     try:
         wait_for(f"{api}/health")
         seed(api)
+        # One web app per port, both on the same API. Separate ports keep separate sign-ins, so the
+        # teacher portal and the camera demo can be open side by side.
         vite = ROOT / "frontend" / "node_modules" / "vite" / "bin" / "vite.js"
-        procs.append(subprocess.Popen(["node", str(vite), "--port", str(args.ui_port), "--strictPort"],
-                                      cwd=ROOT / "frontend", env={**os.environ, "VITE_PROXY_TARGET": api},
-                                      **_group()))
+        for port in (args.ui_port, args.demo_port):
+            if port:
+                procs.append(subprocess.Popen(["node", str(vite), "--port", str(port), "--strictPort"],
+                                              cwd=ROOT / "frontend", env={**os.environ, "VITE_PROXY_TARGET": api},
+                                              **_group()))
         wait_for(f"{ui}/api/v1/health")
+        if demo_ui:
+            wait_for(f"{demo_ui}/api/v1/health")
 
         print("\n" + "=" * 72)
-        print(f" RIT-Sync Vision (real teacher app) is running: {ui}")
+        print(" RIT-Sync Vision (real teacher app) is running")
+        print(f"   Teacher portal : {ui}")
+        if demo_ui:
+            print(f"   Camera demo    : {demo_ui}   (click \"Try the demo\")")
         print("=" * 72)
         all_ok = health_report(api)
         print("-" * 72)
@@ -189,6 +214,8 @@ def main() -> int:
             return 0 if all_ok else 1
         if not args.no_browser:
             webbrowser.open(ui)
+            if demo_ui:
+                webbrowser.open(demo_ui)
         print("Press Ctrl+C to stop.")
         while all(p.poll() is None for p in procs):
             time.sleep(1)
