@@ -1,0 +1,25 @@
+# Classroom edge device: camera + AI + local database + outbox that syncs to the central server.
+#   docker compose -f docker-compose.edge.yml up -d --build
+# Works on amd64 and arm64 (Raspberry Pi 5, Jetson). Copy .env.example to .env and set at least:
+#   SECRET_KEY, TEMPLATE_ENCRYPTION_KEY, DEVICE_ID, SYNC_SERVER_URL, SYNC_USERNAME, SYNC_PASSWORD, CAMERA_URI
+services:
+  edge:
+    build:
+      context: .
+      dockerfile: backend/Dockerfile
+    container_name: rit-sync-vision-edge
+    restart: unless-stopped
+    env_file:
+      - .env
+    environment:
+      - RUN_MODE=edge
+      - APP_ENV=production
+    ports:
+      - "8000:8000"
+    volumes:
+      - ./storage:/app/storage          # local SQLite database and encrypted templates
+      - ./recordings:/app/recordings:ro # authorized clips (optional)
+      - ./ai_engine/models:/app/ai_engine/models
+    devices:
+      - /dev/video0:/dev/video0         # USB camera; remove for RTSP cameras
+    command: uvicorn backend.app.main:app --host 0.0.0.0 --port 8000

@@ -17,6 +17,7 @@ export default function SystemStatus() {
       settle(api.system.health()), settle(api.system.aiStatus()), settle(api.system.aiHealth()), settle(api.system.syncStatus()),
       settle(api.system.hardware()),
     ])
+    const edge = await settle(api.system.edgeSync())
     const rows: Row[] = [
       { name: 'Backend API', ok: health.value?.status === 'ok', detail: health.error ?? `${health.value?.service} ${health.value?.version ?? ''}` },
       { name: 'AI engine', ok: ai.value?.status === 'HEALTHY', detail: ai.error ?? `${ai.value?.status}` },
@@ -49,6 +50,16 @@ export default function SystemStatus() {
         detail: hw.value ? Object.entries(hw.value.drivers).map(([k, v]) => `${k}: ${v}`).join(' · ') : '—',
       },
       { name: 'Offline sync', ok: sync.value?.status === 'ready', detail: sync.error ?? `${sync.value?.status ?? '—'}` },
+      {
+        name: `Deployment · ${edge.value?.run_mode ?? '—'}`,
+        ok: edge.value
+          ? edge.value.run_mode !== 'edge' || ((edge.value.counts.CONFLICT ?? 0) + (edge.value.counts.REJECTED ?? 0) === 0 && !edge.value.last_error)
+          : null,
+        detail: edge.error ?? (edge.value?.run_mode === 'edge'
+          ? `Device ${edge.value.device_id} → ${edge.value.server_url ?? 'no server configured'} · queued ${edge.value.counts.PENDING ?? 0} · delivered ${edge.value.counts.SYNCED ?? 0} · needs attention ${(edge.value.counts.CONFLICT ?? 0) + (edge.value.counts.REJECTED ?? 0)}${edge.value.last_error ? ` · last error ${edge.value.last_error}` : ''}`
+          : edge.value?.run_mode === 'server' ? 'Central server: receives decisions from classroom devices; captures run on the devices'
+            : 'Standalone: capture, AI and records on this machine'),
+      },
     ]
     return rows
   })

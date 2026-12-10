@@ -44,6 +44,16 @@ try:
         # Capture light: log | none | gpio:<pin> | sysfs:<path>
         CAPTURE_INDICATOR: str = "log"
 
+        # Deployment role: standalone (laptop, everything local) | edge (classroom device that
+        # captures and syncs to a central server) | server (central API, no cameras)
+        RUN_MODE: str = "standalone"
+        DEVICE_ID: str = "edge-01"
+        SYNC_SERVER_URL: str = ""
+        SYNC_USERNAME: str = ""
+        SYNC_PASSWORD: str = ""
+        SYNC_INTERVAL_SECONDS: int = 30
+        SYNC_BATCH_SIZE: int = 100
+
         # First-run admin bootstrap (only used when the users table is empty)
         FIRST_ADMIN_USERNAME: str = ""
         FIRST_ADMIN_PASSWORD: str = ""
@@ -100,6 +110,16 @@ except ImportError:
         CAMERA_URI: str = "0"
         # Capture light: log | none | gpio:<pin> | sysfs:<path>
         CAPTURE_INDICATOR: str = "log"
+
+        # Deployment role: standalone (laptop, everything local) | edge (classroom device that
+        # captures and syncs to a central server) | server (central API, no cameras)
+        RUN_MODE: str = "standalone"
+        DEVICE_ID: str = "edge-01"
+        SYNC_SERVER_URL: str = ""
+        SYNC_USERNAME: str = ""
+        SYNC_PASSWORD: str = ""
+        SYNC_INTERVAL_SECONDS: int = 30
+        SYNC_BATCH_SIZE: int = 100
 
         # First-run admin bootstrap (only used when the users table is empty)
         FIRST_ADMIN_USERNAME: str = ""

@@ -42,6 +42,17 @@ def _parse_source(camera_source: str):
     return int(camera_source) if camera_source.isdigit() else camera_source
 
 
+def require_capture_role() -> None:
+    """A central server (RUN_MODE=server) has no cameras: captures run on edge devices."""
+    from backend.app.core.config import settings
+
+    if settings.RUN_MODE.lower() == "server":
+        raise HTTPException(
+            status_code=status.HTTP_409_CONFLICT,
+            detail="This is the central server: captures run on the classroom edge devices",
+        )
+
+
 def authorize_capture(db, ctx: SessionContext, current_user: User) -> None:
     """
     Raise 403 unless ctx.permit_id is a valid, active permit for ctx.session_id that the
@@ -111,6 +122,7 @@ def process_capture_session(
     Runs in threadpool.
     Non-negotiable rule: NOT_OBSERVED != ABSENT.
     """
+    require_capture_role()
     authorize_capture(db, req.session_context, current_user)
     if not ai_service.capture_lock.acquire(blocking=False):
         raise HTTPException(status_code=status.HTTP_409_CONFLICT, detail="Another capture is already running")

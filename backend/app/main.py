@@ -16,7 +16,15 @@ from backend.app.core.bootstrap import run_startup_bootstrap
 @asynccontextmanager
 async def lifespan(_app: FastAPI):
     run_startup_bootstrap()
+    if settings.RUN_MODE.lower() == "edge":
+        from backend.app.modules.edge_sync.client import sync_worker
+
+        sync_worker.start()
     yield
+    if settings.RUN_MODE.lower() == "edge":
+        from backend.app.modules.edge_sync.client import sync_worker
+
+        sync_worker.stop()
 
 
 app = FastAPI(

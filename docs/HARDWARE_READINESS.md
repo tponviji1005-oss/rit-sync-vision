@@ -28,6 +28,8 @@ The requirements below are enforced by the HAL and the camera adapter:
 
 ## 3. Edge compute benchmark checklist
 
+Run `python scripts/benchmark_edge.py --json <device>.json` on each candidate device and add the numbers to `docs/EDGE_DEPLOYMENT.md` §4. It covers model load, ms/frame at 1/4/9 faces, a 30 s window and peak memory. Thermal, power and real-clip measurements stay manual.
+
 For each candidate device, using the same recorded clips:
 
 | Measure | How |
@@ -37,7 +39,7 @@ For each candidate device, using the same recorded clips:
 | Total processing time for a 30 s and a 120 s window | `processing_time_ms` |
 | Peak memory | OS tools during a 120 s session |
 | Thermal and power | sustained 10-session run |
-| Offline queue reliability | owned by the backend; run jointly with Vijayalakshmi |
+| Offline queue reliability | `backend/tests/test_edge_sync.py` (outage, backoff, replay, conflict); repeat with the real network |
 
 ## 4. Presentation attack (PAD) test plan
 

@@ -117,6 +117,16 @@ export const api = {
         device: { driver?: string; uri: string; healthy: boolean; status: string; resolution?: string; error?: string }
         drivers: Record<string, string>
       }>('/api/v1/ai/hardware'),
+    edgeSync: () =>
+      request<{
+        run_mode: string
+        device_id: string
+        server_url: string | null
+        counts: Record<string, number>
+        needs_attention: { event_id: string; status: string; session_id: string; error: string | null }[]
+        last_success: string | null
+        last_error: string | null
+      }>('/api/v1/edge/sync-status'),
     syncStatus: () => request<{ status: string; module: string; version: string }>('/api/v1/sync/status'),
   },
 }
