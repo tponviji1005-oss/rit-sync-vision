@@ -42,6 +42,9 @@ from ai_engine.privacy.session_guard import SessionGuard, PermitVerifier
 logger = logging.getLogger("rit_sync_vision.ai_pipeline")
 
 ProgressCallback = Callable[[Dict[str, Any]], None]
+# Per-frame live view (demo dashboard): boxes, track IDs, quality and a provisional label per face.
+# The payload carries numbers and labels only, never pixels.
+FrameCallback = Callable[[Dict[str, Any]], None]
 
 REPO_ROOT = Path(__file__).resolve().parent.parent
 
@@ -206,6 +209,82 @@ class AIEnginePipeline:
             out.append(c)
         return out
 
+    def _live_label(
+        self,
+        track_id: str,
+        enrolled_templates: List[EnrolledTemplate],
+        cache: Dict[str, Dict[str, Any]],
+    ) -> Dict[str, Any]:
+        """Provisional identity of a track from its evidence so far, for the live view only.
+
+        Uses the same open-set rules (threshold, margin, model version) as the decision engine.
+        Recomputed when the track gains usable evidence: every new frame for the first few,
+        then every 5th, so the live view stays cheap on long windows.
+        """
+        evidence = self.track_manager.tracks.get(track_id)
+        usable = evidence.usable_observations_count if evidence else 0
+        cached = cache.get(track_id)
+        if cached is not None and (cached["evidence_frames"] == usable or (usable > 5 and usable % 5 != 0)):
+            return cached
+        if usable == 0:
+            label = {"state": "INSUFFICIENT_QUALITY", "student_id": None, "student_name": None,
+                     "confidence": 0.0, "evidence_frames": 0}
+        else:
+            rec = self.decision_engine.unknown_detector.identify(
+                evidence.get_representative_embedding(), enrolled_templates,
+                model_version=self.encoder.model_version,
+            )
+            matched = rec.match_state.value == "MATCHED"
+            label = {
+                "state": rec.match_state.value,
+                "student_id": rec.student_id if matched else None,
+                "student_name": rec.student_name if matched else None,
+                "confidence": round(float(rec.confidence), 4),
+                "evidence_frames": usable,
+            }
+        # Still collecting: fewer usable frames than the decision engine needs
+        label["enough_evidence"] = usable >= self.min_evidence_frames
+        cache[track_id] = label
+        return label
+
+    def _frame_payload(
+        self,
+        ctx: SessionContext,
+        frame_idx: int,
+        frame_shape,
+        matched_tracks,
+        enrolled_templates: List[EnrolledTemplate],
+        live_labels: Dict[str, Dict[str, Any]],
+        start_time: float,
+        frame_started: float,
+    ) -> Dict[str, Any]:
+        faces = []
+        for tid, det in matched_tracks:
+            q = det.quality
+            faces.append({
+                "track_id": tid,
+                "bbox": {"x": int(det.bbox.x), "y": int(det.bbox.y),
+                         "width": int(det.bbox.width), "height": int(det.bbox.height),
+                         "confidence": round(float(det.bbox.confidence), 4)},
+                "usable": bool(q.is_usable),
+                "face_size_pixels": int(q.face_size_pixels),
+                "quality_score": round(float(q.quality_score), 4),
+                "quality_reasons": [getattr(r, "value", str(r)) for r in q.reason_codes],
+                "label": dict(self._live_label(tid, enrolled_templates, live_labels)),
+            })
+        now = time.time()
+        return {
+            "session_id": ctx.session_id,
+            "frame_index": int(frame_idx),
+            "frame_width": int(frame_shape[1]),
+            "frame_height": int(frame_shape[0]),
+            "elapsed_ms": round((now - start_time) * 1000.0, 1),
+            "frame_processing_ms": round((now - frame_started) * 1000.0, 1),
+            "faces": faces,
+            "active_tracks": len(self.tracker.active_tracks),
+            "total_tracks": len(self.track_manager.tracks),
+        }
+
     def process_session(
         self,
         session_context: SessionContext,
@@ -214,6 +293,7 @@ class AIEnginePipeline:
         roster_student_ids: List[str],
         roster_names: Optional[Dict[str, str]] = None,
         on_progress: Optional[ProgressCallback] = None,
+        on_frame: Optional[FrameCallback] = None,
     ) -> AIProcessingResult:
         """
         Executes an end-to-end capture and observation pipeline for an authorized session.
@@ -224,12 +304,17 @@ class AIEnginePipeline:
         - FAILED:    not authorized, no model, camera fault or internal error. Any partial
                      candidates are downgraded to NEEDS_REVIEW.
         Use camera_adapter.request_stop() from another thread for a teacher stop.
+
+        on_frame (optional, off by default) receives one payload per processed frame for a live
+        view: see _frame_payload. Its labels are provisional; candidates still come only from the
+        decision engine over the whole window. A failing callback never affects the result.
         """
         start_time = time.time()
         ctx = session_context
         self.tracker.reset()
         self.track_manager.clear()
         frame_count = 0
+        live_labels: Dict[str, Dict[str, Any]] = {}
 
         self._emit(on_progress, {"session_id": ctx.session_id, "state": SessionState.INITIALIZING.value})
 
@@ -256,6 +341,7 @@ class AIEnginePipeline:
 
             for frame_idx, _ts, frame in camera_adapter.stream_frames(duration_seconds=ctx.duration_seconds):
                 frame_count += 1
+                frame_started = time.time()
 
                 detections: List[DetectionResult] = self.detector.detect_faces(frame)
                 matched_tracks = self.tracker.update(frame_idx, detections)
@@ -276,6 +362,12 @@ class AIEnginePipeline:
                         bbox=det.bbox,
                         frame_index=frame_idx,
                     )
+
+                if on_frame is not None:
+                    self._emit(on_frame, self._frame_payload(
+                        ctx, frame_idx, frame.shape, matched_tracks, enrolled_templates, live_labels,
+                        start_time, frame_started,
+                    ))
 
                 # Privacy: release every reference to this frame's pixels
                 for det in detections:
@@ -340,3 +432,4 @@ class AIEnginePipeline:
             # Clear all in-memory track data and buffers
             self.tracker.reset()
             self.track_manager.clear()
+            live_labels.clear()
