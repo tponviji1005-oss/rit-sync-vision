@@ -280,6 +280,8 @@ The demo runs the full real pipeline: a signed permit, YuNet + SFace, multi-fram
 python scripts/run_pitch.py
 ```
 
+The teacher portal opens on **http://localhost:5173** and the laptop camera demo on **http://localhost:5174** (click **Try the demo**). Both use the same API, and because they're on separate ports, each keeps its own sign-in, so you can have both open side by side. Use `--demo-port 0` for the teacher portal only.
+
 Same easy sign-ins as above, but the real system: your laptop webcam is the camera, and the people you enroll are real. A permanent pitch database (`storage/database/pitch.db`) means anyone you enroll before the pitch is still there on stage. It starts with the LH-101 classroom and CS301 subject ready and no sample students, opens the browser, and checks sign-in, the AI models and the webcam before you begin.
 
 1. **admin** → **Students**: add each person → **Face Registration**: upload one to five clear face photos of them (the Windows Camera app or a phone works). Do this before the pitch.
