@@ -28,11 +28,16 @@ def _jpeg(value: int = 40, w: int = 320, h: int = 240) -> bytes:
     return cv2.imencode(".jpg", frame)[1].tobytes()
 
 
+_threads = []  # producer threads; joined after each test so none outlives the test session
+
+
 @pytest.fixture
 def stream_id():
     sid = f"t-{uuid.uuid4().hex[:12]}"
     yield sid
-    remove_channel(sid)
+    remove_channel(sid)  # producers stop when their channel closes
+    while _threads:
+        _threads.pop().join(timeout=5)
 
 
 def _producer(channel, seconds: float, interval: float = 0.03):
@@ -45,6 +50,7 @@ def _producer(channel, seconds: float, interval: float = 0.03):
             time.sleep(interval)
     t = threading.Thread(target=run, daemon=True)
     t.start()
+    _threads.append(t)
     return t
 
 
@@ -195,7 +201,9 @@ def test_enrolled_face_from_browser_camera_is_present_candidate(stream_id):
             noisy = np.clip(face.astype(np.int16) + rng.integers(-3, 4, face.shape), 0, 255).astype(np.uint8)
             ch.push_jpeg(cv2.imencode(".jpg", noisy, [cv2.IMWRITE_JPEG_QUALITY, 85])[1].tobytes())
             time.sleep(0.05)
-    threading.Thread(target=produce, daemon=True).start()
+    t = threading.Thread(target=produce, daemon=True)
+    t.start()
+    _threads.append(t)
 
     ctx = SessionContext(
         session_id="BROWSER-2", class_id="C", subject_id="S", teacher_id="T", permit_id="P", duration_seconds=30,

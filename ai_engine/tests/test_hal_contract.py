@@ -52,6 +52,18 @@ def _hardware_sources():
     return out
 
 
+_browser_producers = []  # (stream_id, thread): stopped after this module so none outlives the tests
+
+
+@pytest.fixture(scope="module", autouse=True)
+def _stop_browser_producers():
+    yield
+    for stream_id, thread in _browser_producers:
+        remove_channel(stream_id)
+        thread.join(timeout=5)
+    _browser_producers.clear()
+
+
 def _browser_device(_clip):
     """A browser camera with a background producer pushing JPEG frames, as the demo WebSocket does."""
     import itertools
@@ -73,7 +85,9 @@ def _browser_device(_clip):
             time.sleep(0.02)
         remove_channel(stream_id)
 
-    threading.Thread(target=produce, daemon=True).start()
+    thread = threading.Thread(target=produce, daemon=True)
+    thread.start()
+    _browser_producers.append((stream_id, thread))
     return BrowserStreamDevice(stream_id)
 
 

@@ -191,6 +191,7 @@ def test_full_demo_run_over_browser_camera(http, db_session, demo_on, demo_perso
                 done = msg
                 break
         sender.stop_event.set()
+        sender.join(2)
 
     assert done is not None, "the run did not finish"
     assert matched, "the enrolled demo person was never recognized live"
