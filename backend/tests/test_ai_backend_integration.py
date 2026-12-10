@@ -4,6 +4,8 @@ Verifies that AI Engine results successfully integrate with Vijayalakshmi's back
 """
 
 import unittest
+
+import pytest
 from shared.schemas import SessionContext, EnrolledTemplate
 from shared.constants import SessionState, AttendanceCandidateState
 from backend.app.modules.ai_processing.service import ai_service
@@ -23,6 +25,7 @@ class TestBackendAIIntegration(unittest.TestCase):
         self.assertIn("camera", health.details)
         self.assertIn("detector", health.details)
 
+    @pytest.mark.slow
     def test_ai_process_session(self):
         ctx = SessionContext(
             session_id="SESS_INTEGRATION_001",
