@@ -49,9 +49,17 @@ class FaceRegistrationService:
     def protector(self):
         with self._lock:
             if self._protector is None:
-                from ai_engine.privacy.template_protection import TemplateProtectionManager
+                import hashlib
 
-                self._protector = TemplateProtectionManager()
+                from ai_engine.privacy.template_protection import TemplateProtectionManager
+                from backend.app.core.config import settings
+
+                # The key comes from backend settings (.env), so it is honoured even when it is
+                # not exported to the process environment. Same derivation as ai_engine (SHA-256).
+                key = settings.TEMPLATE_ENCRYPTION_KEY
+                self._protector = TemplateProtectionManager(
+                    master_key=hashlib.sha256(key.encode()).digest() if key else None
+                )
             return self._protector
 
     def _get_student(self, db: Any, student_id: str) -> Student:

@@ -23,6 +23,13 @@ jobs:
         run: python -m pytest -q -m "not slow"
       - name: Slow test suite
         run: python -m pytest -q -m slow
+      - name: Migrations match the models
+        run: |
+          DATABASE_URL=sqlite:///./ci-migrations.db python -m alembic upgrade head
+          DATABASE_URL=sqlite:///./ci-migrations.db python -m alembic check
+          rm -f ci-migrations.db
+      - name: Privacy audit
+        run: python scripts/privacy_audit.py
 
   frontend:
     name: Frontend lint and build

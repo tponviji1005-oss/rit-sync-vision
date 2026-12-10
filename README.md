@@ -112,6 +112,14 @@ pip install -r requirements.txt
 uvicorn backend.app.main:app --reload
 ```
 
+### Database migrations
+Development creates tables automatically. Production uses Alembic:
+```bash
+alembic upgrade head                          # apply migrations (DATABASE_URL from .env)
+alembic revision --autogenerate -m "change"   # after changing a model
+```
+Production settings and controls: see `docs/SECURITY.md`.
+
 ### 4. Running Tests
 ```bash
 python scripts/download_models.py     # SFace weights (once)
