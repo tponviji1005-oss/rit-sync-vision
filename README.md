@@ -257,10 +257,22 @@ The script downloads the models, starts the API and the web app, and loads demo 
 |---|---|---|
 | Teacher | `teacher1` | `TeacherPass123!` |
 | Administrator | `admin` | `AdminPass123!` |
+| Demo presenter | `demo` | `DemoPass123!` |
 
 **Try this:** **Live Capture** → LH-101 + CS301 → **Start session** → camera *Other…* = `demo-class.avi` (or your webcam) → **Start capture** → **Review attendance** → **Finalize**.
 
-`python scripts/run_demo.py --check` does all of that automatically in a headless browser.
+### 🎥 Live demo on your laptop camera
+
+Sign in as **demo** for the separate Demo dashboard, built for showing on a projector. It is not the teacher app, and teachers never see it.
+
+1. **Turn on camera** (the browser asks once; it works on `localhost` or HTTPS).
+2. Type a name, tick consent, **Take 3 snapshots and enroll**.
+3. **Start capture**: every face gets a live box. Green means recognized, blue means still collecting evidence, grey means unknown, and red means rejected by the quality gate. Counters show faces, recognized and unknown people, quality rejections, frames per second and milliseconds per frame.
+4. When the window ends (or **Stop early**), review the proposals and **Finalize**, exactly as a teacher does.
+
+The demo runs the full real pipeline: a signed permit, YuNet + SFace, multi-frame decisions, teacher-style finalize and the audit log. Frames are analyzed in memory and never stored. The browser camera is just one more driver in the Hardware Abstraction Layer (`browser://`), so the same code moves to classroom cameras unchanged. Demo people and the Demo classroom stay out of every teacher view. The demo needs `DEMO_MODE=true`, and the API refuses to start with it in production.
+
+`python scripts/run_demo.py --check` does all of that automatically in a headless browser, including the Demo dashboard with a fake camera.
 
 <details>
 <summary><b>Manual setup</b></summary>
