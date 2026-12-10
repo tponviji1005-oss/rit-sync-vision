@@ -23,6 +23,9 @@ export const api = {
       method: 'POST',
       body: { username, password },
     }),
+  demoAvailable: () => request<{ enabled: boolean }>('/api/v1/auth/demo'),
+  demoLogin: () =>
+    request<{ access_token: string; token_type: string }>('/api/v1/auth/demo-login', { method: 'POST' }),
   me: () => request<User>('/api/v1/auth/me'),
 
   users: {

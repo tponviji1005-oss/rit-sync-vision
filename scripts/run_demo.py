@@ -160,7 +160,7 @@ def main() -> int:
         print("   Try: sign in as the teacher, Live Capture → LH-101 + CS301 → Start session,")
         print("        Camera 'Other…' = demo-class.avi (or 'This computer's webcam') → Start capture,")
         print("        then Review attendance and finalize.")
-        print("   Demo:  sign in as demo → Turn on camera → enroll yourself → Start capture.")
+        print("   Demo:  click \"Try the demo\" on the sign-in page → Turn on camera → enroll yourself → Start capture.")
         print("=" * 70 + "\n")
 
         if args.check:
@@ -173,8 +173,7 @@ def main() -> int:
                 result = subprocess.run(["node", str(ROOT / "scripts" / "ui_smoke_test.cjs")], cwd=ROOT,
                                         env={**os.environ, "UI_URL": UI, "FACE_IMAGE": str(face_path)})
                 demo = subprocess.run(["node", str(ROOT / "scripts" / "demo_dashboard_test.cjs")], cwd=ROOT,
-                                      env={**os.environ, "UI_URL": UI, "FAKE_CAMERA": str(FAKE_CAMERA),
-                                           "DEMO_USER": DEMO[0], "DEMO_PASS": DEMO[1]})
+                                      env={**os.environ, "UI_URL": UI, "FAKE_CAMERA": str(FAKE_CAMERA)})
             finally:
                 face_path.unlink(missing_ok=True)
                 FAKE_CAMERA.unlink(missing_ok=True)
