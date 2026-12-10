@@ -9,16 +9,11 @@ import pytest
 from shared.schemas import SessionContext, EnrolledTemplate
 from shared.constants import SessionState, AttendanceCandidateState
 from backend.app.modules.ai_processing.service import ai_service
-from backend.app.modules.ai_processing.router import (
-    get_ai_health,
-    process_capture_session,
-    ProcessSessionRequest,
-)
 
 
 class TestBackendAIIntegration(unittest.TestCase):
     def test_ai_health_check(self):
-        health = get_ai_health(camera_source="synthetic")
+        health = ai_service.get_health(camera_source="synthetic")
         self.assertTrue(health.camera_ready)
         self.assertTrue(health.model_ready)
         self.assertEqual(health.overall_status, "HEALTHY")
@@ -35,7 +30,8 @@ class TestBackendAIIntegration(unittest.TestCase):
             permit_id="PERMIT_ABC_123",
             duration_seconds=30,
         )
-        req = ProcessSessionRequest(
+        # Service level: permit checks happen in the HTTP router (see test_ai_security.py)
+        result = ai_service.execute_session(
             session_context=ctx,
             camera_source="synthetic",
             enrolled_templates=[],
@@ -46,8 +42,6 @@ class TestBackendAIIntegration(unittest.TestCase):
                 "STU_003": "Charlie",
             },
         )
-
-        result = process_capture_session(req)
 
         self.assertEqual(result.session_id, "SESS_INTEGRATION_001")
         self.assertEqual(result.status, SessionState.COMPLETED)

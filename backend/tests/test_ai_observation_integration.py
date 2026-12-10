@@ -194,7 +194,8 @@ def test_ai_status_endpoint(client):
     assert res.status_code == 200
     data = res.json()
     assert data["engine_package"] == "ai_engine"
-    assert data["status"] == "NOT_IMPLEMENTED"
+    assert data["available"] is True
+    assert data["status"] in ("HEALTHY", "DEGRADED")
     assert "observations" in data["contract"]
 
 

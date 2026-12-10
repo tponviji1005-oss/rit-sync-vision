@@ -37,6 +37,12 @@ try:
         CONFIDENCE_THRESHOLD: float = 0.65
         DETECTION_MODEL_PATH: str = "ai_engine/models/"
 
+        # First-run admin bootstrap (only used when the users table is empty)
+        FIRST_ADMIN_USERNAME: str = ""
+        FIRST_ADMIN_PASSWORD: str = ""
+        FIRST_ADMIN_EMAIL: str = ""
+        FIRST_ADMIN_FULL_NAME: str = "System Administrator"
+
         model_config = SettingsConfigDict(
             env_file=str(ENV_FILE) if ENV_FILE.exists() else None,
             env_file_encoding="utf-8",
@@ -80,6 +86,12 @@ except ImportError:
         CAMERA_RTSP_STREAM_URL: str = ""
         CONFIDENCE_THRESHOLD: float = 0.65
         DETECTION_MODEL_PATH: str = "ai_engine/models/"
+
+        # First-run admin bootstrap (only used when the users table is empty)
+        FIRST_ADMIN_USERNAME: str = ""
+        FIRST_ADMIN_PASSWORD: str = ""
+        FIRST_ADMIN_EMAIL: str = ""
+        FIRST_ADMIN_FULL_NAME: str = "System Administrator"
 
         @model_validator(mode="after")
         def validate_production_secret(self):
