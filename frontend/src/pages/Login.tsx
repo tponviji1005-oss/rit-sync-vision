@@ -1,15 +1,40 @@
-import { useState } from 'react'
+import { useEffect, useState } from 'react'
 import type { FormEvent } from 'react'
 import { useAuth } from '../auth/AuthContext'
 import { errorMessage } from '../hooks/useApi'
+import { api } from '../services/endpoints'
 
 export default function Login() {
-  const { login } = useAuth()
+  const { login, loginDemo } = useAuth()
   const [username, setUsername] = useState('')
   const [password, setPassword] = useState('')
   const [rememberMe, setRememberMe] = useState(true)
   const [message, setMessage] = useState('')
-  const [busy, setBusy] = useState(false)
+  const [busy, setBusy] = useState<'form' | 'demo' | null>(null)
+  const [demoEnabled, setDemoEnabled] = useState(false)
+
+  // The demo button only appears when the server runs with DEMO_MODE (never in production)
+  useEffect(() => {
+    let alive = true
+    api
+      .demoAvailable()
+      .then(({ enabled }) => alive && setDemoEnabled(enabled))
+      .catch(() => alive && setDemoEnabled(false))
+    return () => {
+      alive = false
+    }
+  }, [])
+
+  async function handleDemo() {
+    setBusy('demo')
+    setMessage('')
+    try {
+      await loginDemo()
+    } catch (err) {
+      setMessage(errorMessage(err))
+      setBusy(null)
+    }
+  }
 
   async function handleSubmit(event: FormEvent<HTMLFormElement>) {
     event.preventDefault()
@@ -17,14 +42,14 @@ export default function Login() {
       setMessage('Enter your username or email and your password.')
       return
     }
-    setBusy(true)
+    setBusy('form')
     setMessage('')
     try {
       await login(username.trim(), password, rememberMe)
     } catch (err) {
       setMessage(errorMessage(err))
     } finally {
-      setBusy(false)
+      setBusy(null)
     }
   }
 
@@ -75,10 +100,10 @@ export default function Login() {
 
           <button
             type="submit"
-            disabled={busy}
+            disabled={busy !== null}
             className="w-full rounded-lg bg-[#cd202c] px-4 py-3 font-medium text-white hover:bg-red-700 disabled:opacity-50"
           >
-            {busy ? 'Signing in…' : 'Sign in'}
+            {busy === 'form' ? 'Signing in…' : 'Sign in'}
           </button>
 
           {message && (
@@ -87,6 +112,27 @@ export default function Login() {
             </p>
           )}
         </form>
+
+        {demoEnabled && (
+          <div className="mt-6">
+            <div className="mb-4 flex items-center gap-3 text-xs text-gray-500">
+              <span className="h-px flex-1 bg-white/10" />
+              or
+              <span className="h-px flex-1 bg-white/10" />
+            </div>
+            <button
+              type="button"
+              onClick={handleDemo}
+              disabled={busy !== null}
+              className="w-full rounded-lg border border-white/15 bg-transparent px-4 py-3 font-medium text-white hover:bg-white/5 disabled:opacity-50"
+            >
+              {busy === 'demo' ? 'Opening the demo…' : 'Try the demo'}
+            </button>
+            <p className="mt-2 text-center text-xs text-gray-500">
+              Uses this computer's camera. No account needed.
+            </p>
+          </div>
+        )}
 
         <p className="mt-6 text-center text-xs text-gray-500">
           Accounts are created by an administrator.

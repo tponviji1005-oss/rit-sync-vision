@@ -111,6 +111,41 @@ def test_demo_mode_refused_in_production():
     assert production_problems(cfg) == []
 
 
+def test_demo_sign_in_is_off_by_default(http, db_session):
+    assert http.get("/api/v1/auth/demo").json() == {"enabled": False}
+    assert http.post("/api/v1/auth/demo-login").status_code == 404
+
+
+def test_demo_sign_in_needs_no_password_and_gives_the_demo_account(http, demo_on):
+    user, _, _ = demo_on
+    assert http.get("/api/v1/auth/demo").json() == {"enabled": True}
+    r = http.post("/api/v1/auth/demo-login")
+    assert r.status_code == 200, r.text
+    me = http.get("/api/v1/auth/me", headers={"Authorization": f"Bearer {r.json()['access_token']}"})
+    assert me.json()["username"] == user.username
+    assert me.json()["role"] == UserRole.TEACHER.value
+
+
+def test_demo_sign_in_unavailable_without_the_account(http, monkeypatch):
+    monkeypatch.setattr(settings, "DEMO_MODE", True)
+    monkeypatch.setattr(settings, "DEMO_USERNAME", "no-such-demo-account")
+    assert http.get("/api/v1/auth/demo").json() == {"enabled": False}
+    assert http.post("/api/v1/auth/demo-login").status_code == 404
+
+
+def test_demo_sign_in_never_hands_out_an_admin_or_inactive_account(http, db_session, monkeypatch):
+    admin, _ = make_user(db_session, role=UserRole.ADMIN)
+    monkeypatch.setattr(settings, "DEMO_MODE", True)
+    monkeypatch.setattr(settings, "DEMO_USERNAME", admin.username)
+    assert http.post("/api/v1/auth/demo-login").status_code == 404
+
+    teacher, _ = make_user(db_session)
+    teacher.is_active = False
+    db_session.commit()
+    monkeypatch.setattr(settings, "DEMO_USERNAME", teacher.username)
+    assert http.post("/api/v1/auth/demo-login").status_code == 404
+
+
 def test_enrollment_needs_consent(http, demo_on):
     _, headers, _ = demo_on
     sid = http.post("/api/v1/demo/students", json={"first_name": "No"}, headers=headers).json()["student_id"]

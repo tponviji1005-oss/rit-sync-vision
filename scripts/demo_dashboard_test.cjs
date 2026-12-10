@@ -4,12 +4,13 @@
  *   node scripts/demo_dashboard_test.cjs
  *
  * Chromium gets a fake camera that plays FAKE_CAMERA (a .y4m clip of the public-domain sample
- * face, made by scripts/run_demo.py). The test signs in as the demo account, enrolls the face from
- * the webcam with consent, runs a live capture, checks the live recognition and statistics, stops,
- * reviews and finalizes. It then checks the teacher still gets the normal app.
+ * face, made by scripts/run_demo.py). The test opens the demo with the "Try the demo" button on the
+ * sign-in screen, enrolls the face from the webcam with consent, runs a live capture, checks the
+ * live recognition and statistics, stops, reviews and finalizes. It then checks the teacher still
+ * gets the normal app.
  * Environment variables (defaults in brackets):
- *   UI_URL [http://localhost:5173]  DEMO_USER [demo]  DEMO_PASS [DemoPass123!]
- *   TEACHER_USER [teacher1]  TEACHER_PASS [TeacherPass123!]  FAKE_CAMERA  SHOTS_DIR (optional)
+ *   UI_URL [http://localhost:5173]  TEACHER_USER [teacher1]  TEACHER_PASS [TeacherPass123!]
+ *   FAKE_CAMERA  SHOTS_DIR (optional)
  */
 const { chromium } = require('playwright')
 const path = require('path')
@@ -45,8 +46,9 @@ async function signIn(page, user, pass) {
   const errors = []
   page.on('pageerror', (e) => errors.push(String(e)))
   try {
-    // 1. The demo account lands on the Demo dashboard, not the teacher app
-    await signIn(page, env('DEMO_USER', 'demo'), env('DEMO_PASS', 'DemoPass123!'))
+    // 1. "Try the demo" on the sign-in screen opens the Demo dashboard, not the teacher app
+    await page.goto(UI)
+    await page.getByRole('button', { name: 'Try the demo' }).click()
     await page.getByRole('heading', { name: /Live demo/ }).waitFor()
     if (await page.getByRole('navigation', { name: 'Main navigation' }).count()) throw new Error('teacher navigation shown to the demo account')
     await shot(page, 'demo-dashboard')

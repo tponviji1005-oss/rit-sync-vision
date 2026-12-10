@@ -8,6 +8,7 @@ type AuthValue = {
   user: User | null
   checking: boolean
   login: (username: string, password: string, remember: boolean) => Promise<void>
+  loginDemo: () => Promise<void>
   logout: () => void
 }
 
@@ -40,7 +41,17 @@ export function AuthProvider({ children }: { children: ReactNode }) {
     setUser(await api.me())
   }, [])
 
-  const value = useMemo(() => ({ user, checking, login, logout }), [user, checking, login, logout])
+  // One-click demo sign-in: offered only when the server runs with DEMO_MODE; kept for this tab only
+  const loginDemo = useCallback(async () => {
+    const { access_token } = await api.demoLogin()
+    tokenStore.set(access_token, false)
+    setUser(await api.me())
+  }, [])
+
+  const value = useMemo(
+    () => ({ user, checking, login, loginDemo, logout }),
+    [user, checking, login, loginDemo, logout],
+  )
   return <AuthContext.Provider value={value}>{children}</AuthContext.Provider>
 }
 
