@@ -60,8 +60,9 @@ storage/database/*
 storage/face_templates/*
 !storage/face_templates/.gitkeep
 storage/temporary/*
-# Recorded classroom clips for capture runs: never commit footage
-storage/videos/*
+# Authorized recorded clips used as capture input: never commit footage
+recordings/*
+!recordings/.gitkeep
 !storage/temporary/.gitkeep
 
 # Large AI Model Weights

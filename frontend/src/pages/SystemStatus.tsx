@@ -2,7 +2,7 @@ import { ApiView, Card, PageHeader, secondaryButton } from '../components/ui/kit
 import { useApi } from '../hooks/useApi'
 import { api } from '../services/endpoints'
 
-type Row = { name: string; ok: boolean | null; detail: string }
+type Row = { name: string; ok: boolean | null; detail: string; info?: boolean }
 
 export default function SystemStatus() {
   const state = useApi(async () => {
@@ -13,8 +13,9 @@ export default function SystemStatus() {
         return { value: null, error: err instanceof Error ? err.message : 'Unavailable' }
       }
     }
-    const [health, ai, aiHealth, sync] = await Promise.all([
+    const [health, ai, aiHealth, sync, hw] = await Promise.all([
       settle(api.system.health()), settle(api.system.aiStatus()), settle(api.system.aiHealth()), settle(api.system.syncStatus()),
+      settle(api.system.hardware()),
     ])
     const rows: Row[] = [
       { name: 'Backend API', ok: health.value?.status === 'ok', detail: health.error ?? `${health.value?.service} ${health.value?.version ?? ''}` },
@@ -34,6 +35,19 @@ export default function SystemStatus() {
         ok: aiHealth.value?.camera_ready ?? null,
         detail: aiHealth.error ?? (aiHealth.value?.camera_ready ? 'Ready' : 'Not ready'),
       },
+      {
+        name: 'Capture device (HAL)',
+        ok: hw.value ? hw.value.device.healthy : null,
+        detail: hw.error ?? `${hw.value?.configured_source} · ${hw.value?.device.driver ?? '—'} · ${
+          hw.value?.device.resolution ?? hw.value?.device.status
+        } · indicator: ${hw.value?.indicator}`,
+      },
+      {
+        name: 'Available drivers',
+        ok: null,
+        info: true,
+        detail: hw.value ? Object.entries(hw.value.drivers).map(([k, v]) => `${k}: ${v}`).join(' · ') : '—',
+      },
       { name: 'Offline sync', ok: sync.value?.status === 'ready', detail: sync.error ?? `${sync.value?.status ?? '—'}` },
     ]
     return rows
@@ -52,11 +66,11 @@ export default function SystemStatus() {
                   <p className="font-medium">{row.name}</p>
                   <p className="mt-1 break-all text-sm text-gray-400">{row.detail}</p>
                 </div>
-                <span className={`rounded-full px-3 py-1 text-xs ${
+                {!row.info && <span className={`rounded-full px-3 py-1 text-xs ${
                   row.ok === null ? 'bg-white/10 text-gray-300' : row.ok ? 'bg-emerald-500/15 text-emerald-200' : 'bg-red-500/15 text-red-200'
                 }`}>
                   {row.ok === null ? 'Unknown' : row.ok ? 'Operational' : 'Attention'}
-                </span>
+                </span>}
               </li>
             ))}
           </ul>

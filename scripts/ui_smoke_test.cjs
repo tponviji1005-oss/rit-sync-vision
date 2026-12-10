@@ -5,7 +5,7 @@
  *
  * Needs: backend + Vite dev server running, Playwright with Chromium installed, an admin and
  * a teacher account, one classroom, one subject, two students (the first one's photo given in
- * FACE_IMAGE, the second never in the video), and VIDEO_NAME inside storage/videos/.
+ * FACE_IMAGE, the second never in the video), and VIDEO_NAME inside recordings/.
  * Environment variables (defaults in brackets):
  *   UI_URL [http://localhost:5173]  ADMIN_USER [admin]  ADMIN_PASS  TEACHER_USER [teacher1]  TEACHER_PASS
  *   SEEN_STUDENT [RIT2026CS001]  UNSEEN_STUDENT [RIT2026CS002]  FACE_IMAGE  VIDEO_NAME [demo-class.avi]
@@ -63,7 +63,7 @@ async function go(page, name) {
     await page.getByRole('button', { name: 'Start session' }).click()
     await page.getByText(/started\. You can now run the AI capture/).waitFor()
     await page.getByLabel('Camera', { exact: true }).selectOption('custom')
-    await page.getByLabel(/rtsp:\/\/ or http/).fill(env('VIDEO_NAME', 'demo-class.avi'))
+    await page.getByLabel(/rtsp:\/\/ URL/).fill(env('VIDEO_NAME', 'demo-class.avi'))
     await page.getByRole('button', { name: 'Start capture' }).click()
     await page.getByText('Frames processed').waitFor({ timeout: 120000 })
     await shot(page, 'capture-finished')

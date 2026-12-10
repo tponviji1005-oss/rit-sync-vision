@@ -137,3 +137,16 @@ def test_completed_session_permit_is_refused(http, db_session, camera_calls):
     )
     assert resp.status_code == 403
     assert camera_calls == []
+
+
+def test_hardware_view_requires_login_and_redacts(http, db_session, monkeypatch):
+    from backend.app.core.config import settings
+
+    assert http.get("/api/v1/ai/hardware").status_code == 401
+    monkeypatch.setattr(settings, "CAMERA_URI", "sim://?dark=0.5")
+    _, headers = make_user(db_session)
+    body = http.get("/api/v1/ai/hardware", headers=headers).json()
+    assert body["device"]["healthy"] is True and body["device"]["driver"] == "sim"
+    assert {"usb", "rtsp", "csi", "sim", "synthetic", "file"} <= set(body["drivers"])
+    monkeypatch.setattr(settings, "CAMERA_URI", "rtsp://admin:hunter2@10.0.0.9/stream")
+    assert "hunter2" not in http.get("/api/v1/ai/hardware", headers=headers).text

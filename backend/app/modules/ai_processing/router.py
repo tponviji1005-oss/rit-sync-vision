@@ -74,6 +74,32 @@ def get_ai_health(
         raise HTTPException(status_code=500, detail=f"Health check failed: {type(e).__name__}")
 
 
+@router.get("/hardware")
+def get_hardware(current_user: User = Depends(get_current_user)):
+    """
+    Hardware Abstraction Layer view: the configured capture device and its health, the capture
+    indicator, and every available driver. Credentials in stream URLs are redacted.
+    """
+    from ai_engine.hardware import available_drivers, open_device
+    from ai_engine.hardware.drivers.opencv_capture import redact
+    from backend.app.core.config import settings
+
+    configured = settings.CAMERA_URI or "0"
+    try:
+        device = open_device(configured)
+        healthy, details = device.health()
+        info = device.info()
+        device_view = {"driver": info.driver, "uri": info.uri, "live": info.live, "healthy": healthy, **details}
+    except Exception as e:
+        device_view = {"uri": redact(configured), "healthy": False, "status": "error", "error": type(e).__name__}
+    return {
+        "configured_source": redact(configured),
+        "indicator": settings.CAPTURE_INDICATOR,
+        "device": device_view,
+        "drivers": available_drivers(),
+    }
+
+
 @router.post("/process-session", response_model=AIProcessingResult)
 def process_capture_session(
     req: ProcessSessionRequest,

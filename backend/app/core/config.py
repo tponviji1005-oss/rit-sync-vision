@@ -31,11 +31,18 @@ try:
         STORAGE_DIR: str = "./storage"
         FACE_TEMPLATES_DIR: str = "./storage/face_templates"
         TEMP_DIR: str = "./storage/temporary"
+        # Authorized recorded clips a capture may read (inputs; never written by the system)
+        RECORDINGS_DIR: str = "./recordings"
 
         # AI Engine / Camera Configuration
         CAMERA_RTSP_STREAM_URL: str = ""
         CONFIDENCE_THRESHOLD: float = 0.65
         DETECTION_MODEL_PATH: str = "ai_engine/models/"
+        # HAL: default capture source when neither the request nor the classroom names one
+        # (0 = laptop webcam, rtsp://..., csi://0?platform=pi, synthetic, sim://...)
+        CAMERA_URI: str = "0"
+        # Capture light: log | none | gpio:<pin> | sysfs:<path>
+        CAPTURE_INDICATOR: str = "log"
 
         # First-run admin bootstrap (only used when the users table is empty)
         FIRST_ADMIN_USERNAME: str = ""
@@ -81,11 +88,18 @@ except ImportError:
         STORAGE_DIR: str = "./storage"
         FACE_TEMPLATES_DIR: str = "./storage/face_templates"
         TEMP_DIR: str = "./storage/temporary"
+        # Authorized recorded clips a capture may read (inputs; never written by the system)
+        RECORDINGS_DIR: str = "./recordings"
 
         # AI Engine / Camera Configuration
         CAMERA_RTSP_STREAM_URL: str = ""
         CONFIDENCE_THRESHOLD: float = 0.65
         DETECTION_MODEL_PATH: str = "ai_engine/models/"
+        # HAL: default capture source when neither the request nor the classroom names one
+        # (0 = laptop webcam, rtsp://..., csi://0?platform=pi, synthetic, sim://...)
+        CAMERA_URI: str = "0"
+        # Capture light: log | none | gpio:<pin> | sysfs:<path>
+        CAPTURE_INDICATOR: str = "log"
 
         # First-run admin bootstrap (only used when the users table is empty)
         FIRST_ADMIN_USERNAME: str = ""

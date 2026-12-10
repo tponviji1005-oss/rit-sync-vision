@@ -195,7 +195,7 @@ export default function LiveCapture({ navigate }: { navigate: Navigate }) {
                   </Field>
                 </div>
                 {source === 'custom' && (
-                  <Field label="rtsp:// or http(s):// URL, or a file name in storage/videos/" htmlFor="cap-custom">
+                  <Field label="rtsp:// URL, csi://0, sim://?…, or a clip name in recordings/" htmlFor="cap-custom">
                     <input id="cap-custom" className={inputClass} value={customSource} disabled={running}
                       onChange={(e) => setCustomSource(e.target.value)} />
                   </Field>

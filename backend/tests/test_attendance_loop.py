@@ -42,10 +42,10 @@ def http():
 
 @pytest.fixture
 def video_dir(tmp_path, monkeypatch):
-    """Point storage/ at a temp dir so the test clip never lands in the real storage folder."""
-    monkeypatch.setattr(settings, "STORAGE_DIR", str(tmp_path))
-    d = tmp_path / "videos"
+    """Point the recordings folder at a temp dir so the test clip never lands in the repo."""
+    d = tmp_path / "recordings"
     d.mkdir()
+    monkeypatch.setattr(settings, "RECORDINGS_DIR", str(d))
     return d
 
 
