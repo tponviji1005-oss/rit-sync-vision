@@ -10,7 +10,7 @@ alembic>=1.13.1
 
 # Security & Authentication
 python-jose[cryptography]>=3.3.0
-passlib[bcrypt]>=1.7.4
+passlib[bcrypt]>=1.9.0  # 1.7.x crashes with bcrypt 5 ("password cannot be longer than 72 bytes")
 python-multipart>=0.0.9
 
 # AI & Computer Vision
