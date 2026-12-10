@@ -10,6 +10,7 @@ One string selects the capture device, from configuration (CAMERA_URI) or a requ
     gst://<pipeline ... ! appsink>    any GStreamer pipeline
     synthetic                         synthetic test feed
     sim://?disconnect_after=40&...    fault-injecting simulator (see drivers/simulator.py)
+    browser://<stream_id>             a web page's camera, frames pushed by the backend (drivers/browser_stream.py)
     /path/to/clip.avi                 recorded video file
 
 New hardware plugs in with register_driver("mycam", factory), then CAMERA_URI=mycam://...
@@ -19,6 +20,7 @@ Indicators the same way: log, none, gpio:<pin>, sysfs:<path> (CAPTURE_INDICATOR)
 from typing import Callable, Dict, Union
 from urllib.parse import parse_qs, urlparse
 
+from ai_engine.hardware.drivers.browser_stream import BrowserStreamDevice
 from ai_engine.hardware.drivers.gstreamer import CsiCameraDevice, GStreamerDevice
 from ai_engine.hardware.drivers.indicators import GpioIndicator, LogIndicator, NullIndicator, SysfsIndicator
 from ai_engine.hardware.drivers.opencv_capture import NetworkStreamDevice, UsbCameraDevice, VideoFileDevice
@@ -60,6 +62,8 @@ def open_device(source: Union[int, str], width: int = 640, height: int = 480, fp
         return _custom_drivers[scheme](s, width, height, fps)
     if scheme in ("rtsp", "rtsps", "http", "https"):
         return NetworkStreamDevice(s)
+    if scheme == "browser":
+        return BrowserStreamDevice(s.split("://", 1)[1].split("?", 1)[0])
     if scheme == "usb":
         return UsbCameraDevice(int(s.split("://", 1)[1] or 0), width, height)
     if scheme == "gst":
@@ -114,6 +118,7 @@ def available_drivers() -> Dict[str, str]:
         "file": "recorded video file",
         "synthetic": "synthetic test feed",
         "sim": "fault-injecting simulator",
+        "browser": "web page camera (frames pushed from the browser)",
         "csi": "CSI camera via GStreamer" + ("" if gstreamer_available() else " (unavailable: no GStreamer in OpenCV)"),
         "gst": "custom GStreamer pipeline" + ("" if gstreamer_available() else " (unavailable)"),
     }
