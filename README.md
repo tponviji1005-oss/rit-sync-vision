@@ -274,6 +274,20 @@ The demo runs the full real pipeline: a signed permit, YuNet + SFace, multi-fram
 
 `python scripts/run_demo.py --check` does all of that automatically in a headless browser, including the Demo dashboard with a fake camera.
 
+### 🎤 Pitch mode: the real teacher app on your laptop
+
+```bash
+python scripts/run_pitch.py
+```
+
+Same easy sign-ins as above, but the real system: your laptop webcam is the camera, and the people you enroll are real. A permanent pitch database (`storage/database/pitch.db`) means anyone you enroll before the pitch is still there on stage. It starts with the LH-101 classroom and CS301 subject ready and no sample students, opens the browser, and checks sign-in, the AI models and the webcam before you begin.
+
+1. **admin** → **Students**: add each person → **Face Registration**: upload one to five clear face photos of them (the Windows Camera app or a phone works). Do this before the pitch.
+2. **teacher1** → **Live Capture**: LH-101 + CS301 → **Start session** → webcam → **Start capture**.
+3. **Review attendance** → **Finalize** → **Reports**.
+
+`--reset` starts over with an empty pitch database (the old one is kept as a backup), `--check` runs the start-up checks and stops, and `--api-port` / `--ui-port` pick other ports if 8000/5173 are busy. Its private keys are made once, kept beside the database and never committed. The sign-ins are well known, so pitch mode is for your laptop, not for production.
+
 <details>
 <summary><b>Manual setup</b></summary>
 
