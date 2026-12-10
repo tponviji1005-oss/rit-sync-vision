@@ -105,6 +105,20 @@ class SessionService:
                 detail=f"Subject with id {session_in.subject_id} not found or inactive",
             )
 
+        # The Demo classroom belongs to the laptop camera demo only, and the demo account to it only
+        from backend.app.modules.demo import scope
+
+        if scope.is_demo_classroom(classroom) and not scope.can_use_demo(current_user):
+            raise HTTPException(
+                status_code=status.HTTP_403_FORBIDDEN,
+                detail="The Demo classroom is reserved for the demo dashboard",
+            )
+        if scope.is_demo_user(current_user) and not scope.is_demo_classroom(classroom):
+            raise HTTPException(
+                status_code=status.HTTP_403_FORBIDDEN,
+                detail="The demo account can only run sessions in the Demo classroom",
+            )
+
         # Application-level check (backed by DB partial unique index SEC-SES-03)
         active_in_room = self.repo.get_active_session_in_classroom(db, classroom_id=classroom.id)
         if active_in_room:

@@ -29,6 +29,8 @@ API = "http://127.0.0.1:8000"
 UI = "http://localhost:5173"
 ADMIN = ("admin", "AdminPass123!")
 TEACHER = ("teacher1", "TeacherPass123!")
+DEMO = ("demo", "DemoPass123!")  # laptop camera Demo dashboard account (DEMO_MODE)
+FAKE_CAMERA = ROOT / "storage" / "temporary" / "demo-camera.y4m"
 SEEN, UNSEEN = "RIT2026CS001", "RIT2026CS002"
 
 
@@ -47,6 +49,21 @@ def make_clip(face) -> None:
     for _ in range(150):
         w.write(face)
     w.release()
+
+
+def make_fake_camera(face) -> None:
+    """A short .y4m clip of the sample face, used as Chromium's fake webcam in --check."""
+    import cv2
+    import numpy as np
+
+    frame = cv2.resize(face, (640, 480))
+    FAKE_CAMERA.parent.mkdir(parents=True, exist_ok=True)
+    with open(FAKE_CAMERA, "wb") as f:
+        f.write(b"YUV4MPEG2 W640 H480 F10:1 Ip A1:1 C420jpeg\n")
+        for i in range(40):  # a slight sway, as a real person in front of a webcam
+            dx = int(round(4 * np.sin(i / 40 * 2 * np.pi)))
+            shifted = np.roll(frame, dx, axis=1)
+            f.write(b"FRAME\n" + cv2.cvtColor(shifted, cv2.COLOR_BGR2YUV_I420).tobytes())
 
 
 def wait_for(url: str, seconds: int = 60) -> None:
@@ -122,7 +139,8 @@ def main() -> int:
 
     env = {**os.environ, "DATABASE_URL": f"sqlite:///{DEMO_DB}", "APP_ENV": "development", "CAMERA_URI": "synthetic",
            "FIRST_ADMIN_USERNAME": ADMIN[0], "FIRST_ADMIN_PASSWORD": ADMIN[1],
-           "FIRST_ADMIN_EMAIL": "admin@demo.local", "RECORDINGS_DIR": str(CLIP.parent)}
+           "FIRST_ADMIN_EMAIL": "admin@demo.local", "RECORDINGS_DIR": str(CLIP.parent),
+           "DEMO_MODE": "true", "DEMO_USERNAME": DEMO[0], "DEMO_PASSWORD": DEMO[1]}
     procs = [subprocess.Popen([sys.executable, "-m", "uvicorn", "backend.app.main:app", "--port", "8000"],
                               cwd=ROOT, env=env, **_group())]
     try:
@@ -138,9 +156,11 @@ def main() -> int:
         print(f" RIT-Sync Vision demo is running: {UI}")
         print(f"   admin   : {ADMIN[0]} / {ADMIN[1]}")
         print(f"   teacher : {TEACHER[0]} / {TEACHER[1]}")
+        print(f"   demo    : {DEMO[0]} / {DEMO[1]}   (laptop camera Demo dashboard)")
         print("   Try: sign in as the teacher, Live Capture → LH-101 + CS301 → Start session,")
         print("        Camera 'Other…' = demo-class.avi (or 'This computer's webcam') → Start capture,")
         print("        then Review attendance and finalize.")
+        print("   Demo:  sign in as demo → Turn on camera → enroll yourself → Start capture.")
         print("=" * 70 + "\n")
 
         if args.check:
@@ -148,12 +168,17 @@ def main() -> int:
             import cv2
 
             cv2.imwrite(str(face_path), face)
+            make_fake_camera(face)
             try:
                 result = subprocess.run(["node", str(ROOT / "scripts" / "ui_smoke_test.cjs")], cwd=ROOT,
                                         env={**os.environ, "UI_URL": UI, "FACE_IMAGE": str(face_path)})
+                demo = subprocess.run(["node", str(ROOT / "scripts" / "demo_dashboard_test.cjs")], cwd=ROOT,
+                                      env={**os.environ, "UI_URL": UI, "FAKE_CAMERA": str(FAKE_CAMERA),
+                                           "DEMO_USER": DEMO[0], "DEMO_PASS": DEMO[1]})
             finally:
                 face_path.unlink(missing_ok=True)
-            return result.returncode
+                FAKE_CAMERA.unlink(missing_ok=True)
+            return result.returncode or demo.returncode
         print("Press Ctrl+C to stop.")
         while all(p.poll() is None for p in procs):
             time.sleep(1)

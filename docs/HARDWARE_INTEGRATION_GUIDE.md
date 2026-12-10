@@ -41,6 +41,7 @@ Source strings understood by the registry (`ai_engine/hardware/registry.py`):
 | `gst://<pipeline> ! appsink` | `gstreamer` | Any other GStreamer source (server configuration only) |
 | `synthetic` | `synthetic` | Test feed, no camera |
 | `sim://?disconnect_after=40&freeze_after=…&drop_every=…&dark=…&fail_open=1&inner=<source>` | `sim` | Fault injection on top of any source |
+| `browser://<stream_id>` | `browser` | A web page's camera (laptop demo): the backend pushes the browser's JPEG frames into an in-memory channel; newest frame only, untrusted input size-checked, a browser that stops sending becomes `CAMERA_DISCONNECTED` |
 | path to a clip | `file` | Authorized recorded footage |
 
 Stream credentials are redacted (`rtsp://***@host`) in every API response and log line.

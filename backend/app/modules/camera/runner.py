@@ -22,7 +22,7 @@ FINAL_STATES = {"COMPLETED", "STOPPED", "FAILED"}
 
 
 class CaptureJob:
-    def __init__(self, session_code: str, camera_kind: str, duration: int, adapter):
+    def __init__(self, session_code: str, camera_kind: str, duration: int, adapter, on_frame=None):
         self.session_code = session_code
         self.camera_kind = camera_kind
         self.duration = duration
@@ -35,6 +35,7 @@ class CaptureJob:
         self.stored: Dict[str, int] = {}
         self.error: Optional[str] = None
         self.done = threading.Event()
+        self.on_frame = on_frame  # optional live view (demo dashboard); None for teacher captures
 
     def on_progress(self, payload: dict) -> None:
         state = payload.get("state")
@@ -69,7 +70,7 @@ class CaptureJobManager:
     def get(self, session_code: str) -> Optional[CaptureJob]:
         return self._jobs.get(session_code)
 
-    def start(self, session_obj, ctx, camera_value, camera_kind: str, actor_id: int, db) -> CaptureJob:
+    def start(self, session_obj, ctx, camera_value, camera_kind: str, actor_id: int, db, on_frame=None) -> CaptureJob:
         from ai_engine.camera_input import CameraInputAdapter
         from ai_engine.hardware import open_indicator
         from backend.app.core.config import settings
@@ -86,7 +87,7 @@ class CaptureJobManager:
             except Exception as exc:
                 ai_service.capture_lock.release()
                 raise HTTPException(status.HTTP_400_BAD_REQUEST, detail=f"Camera source not usable ({type(exc).__name__})")
-            job = CaptureJob(session_obj.session_id, camera_kind, ctx.duration_seconds, adapter)
+            job = CaptureJob(session_obj.session_id, camera_kind, ctx.duration_seconds, adapter, on_frame=on_frame)
             self._jobs[session_obj.session_id] = job
 
         audit_service.record(
@@ -118,8 +119,13 @@ class CaptureJobManager:
 
         db = SessionLocal()
         try:
-            templates = face_registration_service.load_active_templates(db)
-            students = [s for s in student_repository.list_students(db, skip=0, limit=5000) if s.is_active]
+            from backend.app.modules.demo import scope
+
+            # Demo sessions use only Demo students; real sessions never see them
+            session_row = session_repository.get_by_id(db, id=session_pk)
+            templates = scope.templates_for_session(db, session_row, face_registration_service.load_active_templates(db))
+            students = [s for s in scope.students_for_session(
+                db, session_row, student_repository.list_students(db, skip=0, limit=5000)) if s.is_active]
             roster_ids = [s.student_id for s in students]
             roster_names = {s.student_id: f"{s.first_name} {s.last_name}".strip() for s in students}
 
@@ -130,6 +136,7 @@ class CaptureJobManager:
                 roster_student_ids=roster_ids,
                 roster_names=roster_names,
                 on_progress=job.on_progress,
+                on_frame=job.on_frame,
             )
             job.state = getattr(job.result.status, "value", str(job.result.status))
 

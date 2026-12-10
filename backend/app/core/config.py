@@ -31,6 +31,8 @@ def production_problems(cfg) -> list:
         problems.append("TEMPLATE_ENCRYPTION_KEY must be set (32+ characters) to protect face templates")
     if not cfg.DATABASE_URL:
         problems.append("DATABASE_URL must be set")
+    if cfg.DEMO_MODE:
+        problems.append("DEMO_MODE must be False: the laptop camera demo is not for production")
     return problems
 
 
@@ -83,6 +85,13 @@ try:
         SYNC_PASSWORD: str = ""
         SYNC_INTERVAL_SECONDS: int = 30
         SYNC_BATCH_SIZE: int = 100
+
+        # Laptop camera demo dashboard (software-only demo; refused when APP_ENV=production).
+        # DEMO_USERNAME is a teacher-role account that sees only the Demo dashboard; it is created
+        # at startup when DEMO_MODE is on and DEMO_PASSWORD is set.
+        DEMO_MODE: bool = False
+        DEMO_USERNAME: str = "demo"
+        DEMO_PASSWORD: str = ""
 
         # First-run admin bootstrap (only used when the users table is empty)
         FIRST_ADMIN_USERNAME: str = ""
@@ -153,6 +162,13 @@ except ImportError:
         SYNC_PASSWORD: str = ""
         SYNC_INTERVAL_SECONDS: int = 30
         SYNC_BATCH_SIZE: int = 100
+
+        # Laptop camera demo dashboard (software-only demo; refused when APP_ENV=production).
+        # DEMO_USERNAME is a teacher-role account that sees only the Demo dashboard; it is created
+        # at startup when DEMO_MODE is on and DEMO_PASSWORD is set.
+        DEMO_MODE: bool = False
+        DEMO_USERNAME: str = "demo"
+        DEMO_PASSWORD: str = ""
 
         # First-run admin bootstrap (only used when the users table is empty)
         FIRST_ADMIN_USERNAME: str = ""

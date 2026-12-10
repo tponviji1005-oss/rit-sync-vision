@@ -16,6 +16,7 @@ from backend.app.modules.camera.router import router as capture_router
 from backend.app.modules.edge_sync.router import router as edge_router
 from backend.app.modules.face_registration.router import router as face_router
 from backend.app.modules.reports.router import router as reports_router
+from backend.app.modules.demo.router import router as demo_router
 
 api_router = APIRouter()
 
@@ -33,6 +34,7 @@ api_router.include_router(capture_router)
 api_router.include_router(reports_router)
 api_router.include_router(audit_router)
 api_router.include_router(edge_router)
+api_router.include_router(demo_router)
 
 
 @api_router.get("/health", tags=["Health"])

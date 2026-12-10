@@ -19,6 +19,7 @@ from ai_engine.camera_input import CameraInputAdapter
 from ai_engine.hardware import (
     CaptureDevice, IndicatorDevice, UnknownDeviceError, available_drivers, open_device, open_indicator, register_driver,
 )
+from ai_engine.hardware.drivers.browser_stream import BrowserStreamDevice, create_channel, remove_channel
 from ai_engine.hardware.drivers.gstreamer import CsiCameraDevice, gstreamer_available
 from ai_engine.hardware.drivers.indicators import LogIndicator, SysfsIndicator
 from ai_engine.hardware.drivers.opencv_capture import NetworkStreamDevice, UsbCameraDevice, VideoFileDevice, redact
@@ -51,11 +52,51 @@ def _hardware_sources():
     return out
 
 
+_browser_producers = []  # (stream_id, thread): stopped after this module so none outlives the tests
+
+
+@pytest.fixture(scope="module", autouse=True)
+def _stop_browser_producers():
+    yield
+    for stream_id, thread in _browser_producers:
+        remove_channel(stream_id)
+        thread.join(timeout=5)
+    _browser_producers.clear()
+
+
+def _browser_device(_clip):
+    """A browser camera with a background producer pushing JPEG frames, as the demo WebSocket does."""
+    import itertools
+    import threading
+    import time
+    import uuid
+
+    stream_id = f"hal-{uuid.uuid4().hex[:12]}"
+    channel = create_channel(stream_id)
+
+    def produce():
+        deadline = time.time() + 20
+        for i in itertools.count():
+            if channel.closed or time.time() > deadline:
+                break
+            frame = np.full((240, 320, 3), 40, np.uint8)
+            cv2.putText(frame, str(i), (20, 120), cv2.FONT_HERSHEY_SIMPLEX, 2, (255, 255, 255), 3)
+            channel.push_jpeg(cv2.imencode(".jpg", frame)[1].tobytes())
+            time.sleep(0.02)
+        remove_channel(stream_id)
+
+    thread = threading.Thread(target=produce, daemon=True)
+    thread.start()
+    _browser_producers.append((stream_id, thread))
+    return BrowserStreamDevice(stream_id)
+
+
 DRIVERS = [
     ("synthetic", lambda _clip: SyntheticDevice(320, 240)),
     ("file", lambda clip: VideoFileDevice(clip)),
     ("sim-over-synthetic", lambda _clip: SimulatedFaultDevice(SyntheticDevice(320, 240), dark=0.5)),
     ("sim-over-file", lambda clip: SimulatedFaultDevice(VideoFileDevice(clip))),
+    ("browser", _browser_device),
 ] + _hardware_sources()
 
 
@@ -98,7 +139,8 @@ class TestCaptureContract:
     VideoFileDevice("/nonexistent/clip.avi"),
     UsbCameraDevice(99999),
     SimulatedFaultDevice(SyntheticDevice(), fail_open=True),
-], ids=["missing-file", "missing-usb", "sim-fail-open"])
+    BrowserStreamDevice("no-such-browser-stream"),
+], ids=["missing-file", "missing-usb", "sim-fail-open", "browser-not-connected"])
 def test_unavailable_devices_fail_cleanly(dev):
     assert dev.open() is False
     assert dev.read() == (False, None)
@@ -127,6 +169,7 @@ def test_csi_without_gstreamer_reports_unsupported():
     ("synthetic", SyntheticDevice, False),
     ("sim://?disconnect_after=5", SimulatedFaultDevice, False),
     ("/videos/class.avi", VideoFileDevice, False),
+    ("browser://demo-1", BrowserStreamDevice, True),
 ])
 def test_registry_resolves_sources(source, cls, live):
     dev = open_device(source)
